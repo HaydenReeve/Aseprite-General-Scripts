@@ -96,10 +96,10 @@ See `research/` for the four source reports:
 
 ## Install
 
-Clone this repository and symlink the folder into Aseprite's scripts directory:
+Clone this repository, then run this from its root to symlink the folder into Aseprite's scripts directory:
 
 ```powershell
-$src = "Compress Palette with Hue Shifting"
+$src = Join-Path $PWD "Compress Palette with Hue Shifting"
 $dst = "$env:APPDATA\Aseprite\scripts\Compress Palette with Hue Shifting"
 New-Item -ItemType SymbolicLink -Path $dst -Target $src
 ```
