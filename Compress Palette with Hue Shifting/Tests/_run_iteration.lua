@@ -8,8 +8,12 @@ p.output = "In place"
 p.size_mode = p.size_mode or "Total colours"
 p.raise_errors = "true"
 
+-- The script folder sits above Tests, and the repository root above that.
+local folder = app.fs.filePath(app.fs.filePath(debug.getinfo(1, "S").source:sub(2)))
+local root = app.fs.filePath(folder)
+
 -- 1. Run compression
-dofile([[Compress Palette with Hue Shifting\Compress Palette with Hue Shifting.lua]])
+dofile(app.fs.joinPath(folder, "Compress Palette with Hue Shifting.lua"))
 
 -- 2. Save the sprite (sprite path was set by -b file.aseprite)
 local spr = app.activeSprite
@@ -21,4 +25,4 @@ p.upscale = "false"
 p.whiteOutline = "false"
 p.outline = "4-way"
 p.quiet = "true"
-dofile([[Export For FoundryVTT\Export For FoundryVTT.lua]])
+dofile(app.fs.joinPath(root, "Export For FoundryVTT", "Export For FoundryVTT.lua"))

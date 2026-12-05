@@ -1,12 +1,13 @@
 """Drive Aseprite iterations: copy baseline aseprite, run wrapper, analyse output."""
-import shutil, subprocess, sys
+import os, shutil, subprocess, sys
 from pathlib import Path
 from collections import Counter
 from PIL import Image
 import math
 
-ASEPRITE = r"aseprite"
-ROOT = Path(r"Compress Palette with Hue Shifting\Tests")
+# Set ASEPRITE to the Aseprite executable when it is not on PATH.
+ASEPRITE = os.environ.get("ASEPRITE", "aseprite")
+ROOT = Path(__file__).resolve().parent
 BASELINE = ROOT / "Mia Fircha Token V2 001.aseprite"
 WRAPPER = ROOT / "_run_iteration.lua"
 ORIG_DIR = ROOT / "Original"

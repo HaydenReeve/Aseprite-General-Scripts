@@ -4,7 +4,8 @@ app.params.output = "New layer"
 app.params.size_mode = "Total colours"
 app.params.target_colours = app.params.target_colours or "64"
 app.params.quiet = "true"
-dofile("Compress Palette with Hue Shifting/Compress Palette with Hue Shifting.lua")
+local folder = app.fs.filePath(app.fs.filePath(debug.getinfo(1, "S").source:sub(2)))
+dofile(app.fs.joinPath(folder, "Compress Palette with Hue Shifting.lua"))
 
 local spr = app.activeSprite
 print("=== palette ===")
