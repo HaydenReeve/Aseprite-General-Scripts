@@ -8,7 +8,7 @@ import math
 # Set ASEPRITE to the Aseprite executable when it is not on PATH.
 ASEPRITE = os.environ.get("ASEPRITE", "aseprite")
 ROOT = Path(__file__).resolve().parent
-BASELINE = ROOT / "Mia Fircha Token V2 001.aseprite"
+BASELINE = ROOT / "Sample Token 001.aseprite"
 WRAPPER = ROOT / "_run_iteration.lua"
 ORIG_DIR = ROOT / "Original"
 
