@@ -119,7 +119,7 @@ These scripts also exist as GitHub Gists. This repository holds the maintained v
 
 Each script lives in its own folder. Decompress to True-Scale keeps expected outputs in its `Tests` folder, and its [agent notes](Decompress%20to%20True-Scale/AGENTS.md) give the commands that check a change against them.
 
-The repository's leak guard blocks commits and pushes that hold personal or machine-specific data. Set it up once in each clone, as the [hooks README](.githooks/README.md) describes.
+The repository's leak guard blocks commits and pushes that hold personal or machine-specific data. Set it up once in each clone, as the [hooks README](.githooks/README.md) describes. The shared `Leak guard` check in [`HaydenReeve/.github`](https://github.com/HaydenReeve/.github) also reads every pull request, and a leak in its commits, title, or description blocks the merge.
 
 ## Credits
 
