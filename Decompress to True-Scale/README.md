@@ -74,7 +74,7 @@ Seven test cases in `Tests/`:
 | 6 | 300×300 | 32×32 | 9.375 | PASS (0 mismatches) |
 | 7 | 300×300 | 32×32 | 9.375 | PASS (0 mismatches) |
 
-A pass requires the output to match the `Pass/*.png` file pixel-for-pixel, or within a 1-2 pixel translation offset in any axis.
+A pass requires the output to match the `Pass/*.png` file pixel for pixel, apart from Test 3's one known pixel. The repository's [tests](../tests/README.md) check all seven without Aseprite.
 
 Test 3's single mismatch is an irreducible artefact floor: the source pixel at cell (5, 19) is (248, 248, 248) across all 20 source pixels in that cell, but the pass expects (240, 232, 208). The original cream colour was destroyed by compression and replaced with white — no algorithm can recover this.
 

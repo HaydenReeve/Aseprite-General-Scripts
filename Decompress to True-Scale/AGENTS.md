@@ -1,6 +1,8 @@
 # AGENTS
 
-All versions must be tested against all `Tests/` folders before committing. The `.aseprite` source must produce output matching `Pass/*.png` pixel-for-pixel (or within 1-2px translation offset).
+Before committing, run `python -m unittest discover -s tests` from the repository root.
+
+It checks Tests 1 to 7 pixel for pixel without Aseprite. Judge Tests 8 to 12 by eye, for the reasons the [tests README](../tests/README.md#art-that-needs-a-person) gives.
 
 ## Test Fixtures
 
@@ -10,7 +12,9 @@ All versions must be tested against all `Tests/` folders before committing. The 
 - `Tests/compare_images.py` — pixel comparison utility (exit 0 = pass)
 - `Tests/content_anchored.py` — Python reference implementation
 
-## Running Tests
+## Checking Tests 8 to 12 in Aseprite
+
+Run the script on a test's sprite, then compare its output with the expected image.
 
 ```powershell
 $aseprite = "<path-to-aseprite>\aseprite.exe"

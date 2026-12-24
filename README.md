@@ -115,11 +115,26 @@ These scripts also exist as GitHub Gists. This repository holds the maintained v
 - [Export For FoundryVTT](https://gist.github.com/HaydenReeve/bc42a9748dc73beaa14b708774acf5db)
 - [Import PDN to Aseprite](https://gist.github.com/HaydenReeve/d1f75e4bb4aa9d38c1fc86c592976ae2)
 
+## Tests
+
+The tests run each script, unchanged, against a small stand-in for Aseprite's scripting API. They compare the result with images in this repository, and need Python 3.11 or later but not Aseprite.
+
+Install the test packages once, then run the tests. Both commands run from the repository root.
+
+```bash
+python -m pip install -r tests/requirements.txt
+python -m unittest discover -s tests
+```
+
+The [tests README](tests/README.md) lists what the tests leave out and the limits of the stand-in.
+
 ## Contributing
 
-Each script lives in its own folder. Decompress to True-Scale keeps expected outputs in its `Tests` folder, and its [agent notes](Decompress%20to%20True-Scale/AGENTS.md) give the commands that check a change against them.
+Each script lives in its own folder. Run the [tests](#tests) before you commit.
 
-The repository's leak guard blocks commits and pushes that hold personal or machine-specific data. Set it up once in each clone, as the [hooks README](.githooks/README.md) describes. The shared `Leak guard` check in [`HaydenReeve/.github`](https://github.com/HaydenReeve/.github) also reads every pull request, and a leak in its commits, title, or description blocks the merge.
+For Decompress to True-Scale, its [agent notes](Decompress%20to%20True-Scale/AGENTS.md) also cover the art that a person has to judge.
+
+The repository's leak guard blocks commits and pushes that hold personal or machine-specific data. Set it up once in each clone, as the [hooks README](.githooks/README.md) describes. The shared checks in [`HaydenReeve/.github`](https://github.com/HaydenReeve/.github) read every pull request, and a leak, a failing unit test, or new text that breaks the prose rules blocks the merge.
 
 ## Credits
 

@@ -1,7 +1,9 @@
 # AGENTS
 
 ## Status
-Prototype v0.1. Active research and iteration. No automated test suite yet — validation is by visual inspection on real sprites until the algorithm stabilises.
+Prototype v0.1, in active research.
+
+`tests/test_compress.py`, in the repository root, checks the output against the committed `Tests/Sample Token *.png` frames. Judge a deliberate change to the look by eye on real sprites, then update those frames.
 
 ## Layout
 - `Compress Palette with Hue Shifting.lua` — single Lua entry point.
@@ -18,7 +20,9 @@ Prototype v0.1. Active research and iteration. No automated test suite yet — v
 - All sprite mutations inside `app.transaction(COMMAND_TITLE, function() ... end)`.
 - OKLab matrices are Ottosson's reference values (see `research/01-oklab-color-science.md` §5).
 
-## Testing (manual, until fixtures exist)
+## Manual testing
+Check a change to the look by eye.
+
 1. Open a representative RGB sprite (varied palette, ramps, transparency).
 2. Run `File > Scripts > Compress Palette with Hue Shifting`.
 3. Compare the new `Compressed (Hue-Shifted)` layer to the original.
