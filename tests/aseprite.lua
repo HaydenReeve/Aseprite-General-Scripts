@@ -33,7 +33,7 @@ local pixelColor = {
     rgbaA = function(pixel) return pixel >> 24 & 255 end,
 }
 
--- Images: `pixels[y * width + x]` holds one packed RGBA pixel, and nil means transparent.
+-- Images: `pixels[y * width + x]` is one packed RGBA pixel, and nil means transparent.
 
 local ImageMethods = {}
 local imageMeta = { __index = ImageMethods }

@@ -117,7 +117,7 @@ def read_image(path):
 
 
 def read_aseprite(path):
-    """Reads the layers of an RGB .aseprite file. The format is documented in Aseprite's docs/ase-file-specs.md."""
+    """Reads the layers of an RGB .aseprite file. The format is documented in Aseprite's `docs/ase-file-specs.md`."""
     file = path.read_bytes()
     frame_count, width, height, depth = struct.unpack_from("<4H", file, 6)
     assert depth == 32, f"{path.name} isn't an RGB sprite."

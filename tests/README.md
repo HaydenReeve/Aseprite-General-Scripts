@@ -9,7 +9,9 @@ These tests run each script from start to finish, unchanged, and compare what a 
 
 ## Art that needs a person
 
-Decompress to True-Scale has twelve test folders, and these tests use the first seven. For Tests 8 to 10, the script and the expected image disagree, and nobody has decided which is right. Tests 11 and 12 have no approved image.
+Decompress to True-Scale has twelve test folders, and these tests use the first seven.
+
+For Tests 8 to 10, the script and the expected image disagree, and nobody has decided which is right. Tests 11 and 12 have no approved image.
 
 | Folder | Why it's left out |
 | --- | --- |
@@ -34,6 +36,8 @@ A pass means that, in the cases these tests cover, the script's output still mat
 The images also miss some changes inside the scripts. A different `kSeed` in Decompress to True-Scale, a different `kmeans_seed` in Compress Palette, or an `integerSamplerMinPitch` of 30 changes none of them.
 
 ## Fixtures
+
+The tests compare each script's output with saved images.
 
 - The Compress Palette tests compare with the frames in that script's `Tests` folder. Those frames record what the current version does. Replace them when you change the look on purpose. They show `In place` output, so the `New layer` test skips frames 4 and 7, where 10 translucent pixels blend differently.
 - `fixtures/export/token.png` is what Decompress to True-Scale gives today for `Test 10/Original.png`, with a one-pixel transparent border added. The expected result is the 660×660 PNG in that folder. If a decision on Test 10 replaces that PNG, give the Export test a new pair of images.
