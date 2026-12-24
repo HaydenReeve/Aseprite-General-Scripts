@@ -1,6 +1,8 @@
 # AGENTS
 
-Before committing, run `python -m unittest discover -s tests` from the repository root. It checks Tests 1 to 7 pixel for pixel without Aseprite. Judge Tests 8 to 12 by eye, for the reasons the [tests README](../tests/README.md#art-that-needs-a-person) gives.
+Before committing, run `python -m unittest discover -s tests` from the repository root.
+
+It checks Tests 1 to 7 pixel for pixel without Aseprite. Judge Tests 8 to 12 by eye, for the reasons the [tests README](../tests/README.md#art-that-needs-a-person) gives.
 
 ## Test Fixtures
 
@@ -11,6 +13,8 @@ Before committing, run `python -m unittest discover -s tests` from the repositor
 - `Tests/content_anchored.py` — Python reference implementation
 
 ## Checking Tests 8 to 12 in Aseprite
+
+Run the script on a test's sprite, then compare its output with the expected image.
 
 ```powershell
 $aseprite = "<path-to-aseprite>\aseprite.exe"
