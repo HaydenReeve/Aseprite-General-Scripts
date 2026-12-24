@@ -15,6 +15,7 @@ All commits must use the `git-commit-standards` skill. Commits require user appr
 │   └── README.md               # Script documentation
 ├── Export For FoundryVTT/      # FoundryVTT export script
 ├── Import PDN to Aseprite/     # Paint.NET importer script
+├── tests/                      # Automated tests for every script
 ├── .gitignore
 └── README.md                   # Project overview
 ```
