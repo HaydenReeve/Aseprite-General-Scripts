@@ -32,8 +32,12 @@ class CompressPalette(ScriptTestCase):
             # The committed frames show "In place" output, which recolours each layer and then blends them. A new layer
             # blends first, so 10 pixels of translucent art differ in each of frames 4 and 7.
             if n not in (4, 7):
-                self.assertSameImage(read_image(CASES / f"Sample Token {n:03}.png"), frame, f"Frame {n} of the new layer")
-        self.assertResult([layer.name for layer in original], [layer.name for layer in kept], "The original layers changed.")
+                self.assertSameImage(
+                    read_image(CASES / f"Sample Token {n:03}.png"), frame, f"Frame {n} of the new layer"
+                )
+        self.assertResult(
+            [layer.name for layer in original], [layer.name for layer in kept], "The original layers changed."
+        )
         for before, after in zip(original, kept):
             for n, (expected, actual) in enumerate(zip(before.images, after.images), 1):
                 self.assertSameImage(expected, actual, f"Frame {n} of the original layer {before.name!r}")

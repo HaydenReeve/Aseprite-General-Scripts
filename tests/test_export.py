@@ -37,7 +37,9 @@ class ExportForFoundryVTT(ScriptTestCase):
         self.assertSameImage(expected, run.saved["art/Token001.png"].frames[0], "The token")
 
     def test_an_8_way_outline_also_fills_the_corners(self):
-        run = run_script(SCRIPT, [Layer("Art", [drawing(".....", "..R..", "..R..", ".....")])], outline="8-way", upscale="false")
+        run = run_script(
+            SCRIPT, [Layer("Art", [drawing(".....", "..R..", "..R..", ".....")])], outline="8-way", upscale="false"
+        )
 
         self.assertSaved(run, "art/Token001.png")
         expected = drawing(".WWW.", ".WRW.", ".WRW.", ".WWW.")
@@ -46,7 +48,9 @@ class ExportForFoundryVTT(ScriptTestCase):
     def test_the_background_layer_is_left_out(self):
         art = drawing("R.", ".R")
 
-        run = run_script(SCRIPT, [Layer("Background", [drawing("WW", "WW")], background=True), Layer("Art", [art])], **PLAIN)
+        run = run_script(
+            SCRIPT, [Layer("Background", [drawing("WW", "WW")], background=True), Layer("Art", [art])], **PLAIN
+        )
 
         self.assertSaved(run, "art/Token001.png")
         self.assertSameImage(art, run.saved["art/Token001.png"].frames[0], "The token")

@@ -99,7 +99,12 @@ def run_script(script, layers=None, filename="art/Token.aseprite", **params):
             sprite.newEmptyFrame(sprite)
         for layer in layers:
             new = sprite.newLayer(sprite)
-            new.name, new.isVisible, new.opacity, new.isBackground = layer.name, layer.visible, layer.opacity, layer.background
+            new.name, new.isVisible, new.opacity, new.isBackground = (
+                layer.name,
+                layer.visible,
+                layer.opacity,
+                layer.background,
+            )
             for number, image in enumerate(layer.images, 1):
                 pixels = api.hostImage(image.width, image.height, image.tobytes())
                 sprite.newCel(sprite, new, number, pixels, api.Point(0, 0))
@@ -161,7 +166,9 @@ class ScriptTestCase(unittest.TestCase):
         if expected.size != actual.size:
             self.fail(f"{what} has the wrong size. Expected {expected.size}, got {actual.size}.")
         clear = Image.new("RGBA", expected.size)
-        expected, actual = (Image.composite(image, clear, image.getchannel("A").point(bool, "1")) for image in (expected, actual))
+        expected, actual = (
+            Image.composite(image, clear, image.getchannel("A").point(bool, "1")) for image in (expected, actual)
+        )
         pairs = zip(expected.get_flattened_data(), actual.get_flattened_data())
         different = [(i, pair) for i, pair in enumerate(pairs) if pair[0] != pair[1]]
         if different:

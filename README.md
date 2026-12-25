@@ -136,7 +136,7 @@ Each script lives in its own folder. Run the [tests](#tests) before you commit.
 
 For Decompress to True-Scale, its [agent notes](Decompress%20to%20True-Scale/AGENTS.md) also cover the art that a person has to judge.
 
-The repository's leak guard blocks commits and pushes that hold personal or machine-specific data. Set it up once in each clone, as the [hooks README](.githooks/README.md) describes. The shared checks in [`HaydenReeve/.github`](https://github.com/HaydenReeve/.github) read every pull request, and a leak, a failing unit test, or new text that breaks the prose rules blocks the merge.
+The repository's leak guard blocks commits and pushes that hold personal or machine-specific data. Set it up once in each clone, as the [hooks README](.githooks/README.md) describes. The shared checks in [`HaydenReeve/.github`](https://github.com/HaydenReeve/.github) read every pull request, and a leak, a failing unit test, a new linter finding, or new text that breaks the prose rules blocks the merge.
 
 ## Credits
 

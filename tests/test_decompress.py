@@ -35,4 +35,6 @@ class DecompressToTrueScale(ScriptTestCase):
         snapped = run.saved["art/Token.aseprite"].frames
         self.assertResult(2, len(snapped), "The sprite has the wrong number of frames.")
         for n, frame in enumerate(snapped, 1):
-            self.assertSameImage(read_image(CASES / f"Test 2/Pass/Colm Theron V1 Correct 00{n}.png"), frame, f"Frame {n}")
+            self.assertSameImage(
+                read_image(CASES / f"Test 2/Pass/Colm Theron V1 Correct 00{n}.png"), frame, f"Frame {n}"
+            )
