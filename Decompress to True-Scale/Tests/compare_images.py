@@ -1,4 +1,5 @@
 """Compare two PNG images pixel-by-pixel and report mismatches."""
+
 import sys
 from pathlib import Path
 
@@ -7,6 +8,7 @@ try:
 except ImportError:
     print("Installing Pillow...")
     import subprocess
+
     subprocess.check_call([sys.executable, "-m", "pip", "install", "Pillow", "-q"])
     from PIL import Image
 

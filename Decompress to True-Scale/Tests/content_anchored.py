@@ -3,6 +3,7 @@ Content-anchored uniform elastic approach:
 Divide the opaque source region into the correct number of cells
 based on pass dimensions, using as even a distribution as possible.
 """
+
 import numpy as np
 from PIL import Image
 import os
@@ -47,16 +48,16 @@ def detect_transitions(arr, axis, tolerance=0):
     if axis == 0:
         for y in range(h - 1):
             for x in range(w):
-                if arr[y, x, 3] > 0 and arr[y+1, x, 3] > 0:
-                    diff = np.abs(arr[y, x, :3].astype(int) - arr[y+1, x, :3].astype(int))
+                if arr[y, x, 3] > 0 and arr[y + 1, x, 3] > 0:
+                    diff = np.abs(arr[y, x, :3].astype(int) - arr[y + 1, x, :3].astype(int))
                     if np.max(diff) > tolerance:
                         cuts.append(y + 1)
                         break
     else:
         for x in range(w - 1):
             for y in range(h):
-                if arr[y, x, 3] > 0 and arr[y, x+1, 3] > 0:
-                    diff = np.abs(arr[y, x, :3].astype(int) - arr[y, x+1, :3].astype(int))
+                if arr[y, x, 3] > 0 and arr[y, x + 1, 3] > 0:
+                    diff = np.abs(arr[y, x, :3].astype(int) - arr[y, x + 1, :3].astype(int))
                     if np.max(diff) > tolerance:
                         cuts.append(x + 1)
                         break
@@ -163,7 +164,9 @@ def content_anchored_resample(src_arr, target_h, target_w, pitch=None):
 
     print(f"  Anchoring: bottom={bottom_anchored}")
     print(f"  Row target start: {row_target_start}")
-    print(f"  Col midpoint: src={col_midpoint_source} tgt={col_midpoint_target} start={col_target_start} (n={n_content_cols})")
+    print(
+        f"  Col midpoint: src={col_midpoint_source} tgt={col_midpoint_target} start={col_target_start} (n={n_content_cols})"
+    )
 
     # Column boundaries: use transitions where available, interpolate gaps
     col_cuts = detect_transitions(src_arr, 1, tolerance=40)
@@ -202,23 +205,21 @@ def content_anchored_resample(src_arr, target_h, target_w, pitch=None):
         # Adjust count to match n_content_cols
         while len(col_bounds) > n_content_cols:
             # Merge smallest adjacent pair
-            min_idx = min(range(len(col_bounds)),
-                         key=lambda i: col_bounds[i][1] - col_bounds[i][0])
+            min_idx = min(range(len(col_bounds)), key=lambda i: col_bounds[i][1] - col_bounds[i][0])
             if min_idx < len(col_bounds) - 1:
                 merged = (col_bounds[min_idx][0], col_bounds[min_idx + 1][1])
-                col_bounds = col_bounds[:min_idx] + [merged] + col_bounds[min_idx + 2:]
+                col_bounds = col_bounds[:min_idx] + [merged] + col_bounds[min_idx + 2 :]
             elif min_idx > 0:
                 merged = (col_bounds[min_idx - 1][0], col_bounds[min_idx][1])
-                col_bounds = col_bounds[:min_idx - 1] + [merged] + col_bounds[min_idx + 1:]
+                col_bounds = col_bounds[: min_idx - 1] + [merged] + col_bounds[min_idx + 1 :]
             else:
                 break
         while len(col_bounds) < n_content_cols:
             # Split largest cell
-            max_idx = max(range(len(col_bounds)),
-                         key=lambda i: col_bounds[i][1] - col_bounds[i][0])
+            max_idx = max(range(len(col_bounds)), key=lambda i: col_bounds[i][1] - col_bounds[i][0])
             s, e = col_bounds[max_idx]
             mid = (s + e) // 2
-            col_bounds = col_bounds[:max_idx] + [(s, mid), (mid, e)] + col_bounds[max_idx + 1:]
+            col_bounds = col_bounds[:max_idx] + [(s, mid), (mid, e)] + col_bounds[max_idx + 1 :]
     else:
         # Not enough transitions - use uniform distribution
         col_widths = distribute_cells(col_span, n_content_cols)
