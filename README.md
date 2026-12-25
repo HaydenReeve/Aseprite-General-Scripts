@@ -10,6 +10,8 @@ The scripts serve a workflow that turns pixel art into tokens for tabletop campa
 
 ## Install
 
+You can install one script without the others.
+
 1. Clone the repository, or download the script's `.lua` file, then copy or symlink that file into Aseprite's scripts folder.
    - Windows: `%APPDATA%\Aseprite\scripts`
    - macOS: `~/Library/Application Support/Aseprite/scripts`
@@ -43,9 +45,9 @@ Reduces an RGB sprite's palette to a few hue ramps that run from cool shadows to
 
 The script measures colour in OKLab, a colour space built so that equal distances look equally different. By default, it keeps rare, vivid colours such as eye glints as their own palette entries, and gives each ramp its own highlight. Indexed and greyscale sprites need converting to RGB first.
 
-From the menu, choose the options and click **Apply**. The default output is a new layer, so the original layers keep their pixels. Either output replaces the sprite's palette, and one undo reverts the whole run.
+From the menu, choose the options and click **Apply**. The default output is a new layer. This keeps the pixels in the original layers. Either output replaces the sprite's palette, and one undo reverts the whole run.
 
-The script saves nothing itself, so the headless example ends with `--save-as`.
+The script saves nothing itself. The headless example therefore ends with `--save-as`.
 
 ```text
 aseprite -b "sprite.aseprite" --script-param "size_mode=Total colours" --script-param target_colours=16 --script "Compress Palette with Hue Shifting/Compress Palette with Hue Shifting.lua" --save-as "sprite compressed.aseprite"
@@ -109,7 +111,7 @@ aseprite -b --script-param file="art.pdn" --script "Import PDN to Aseprite/Impor
 
 ## Gists
 
-These scripts also exist as GitHub Gists. This repository holds the maintained versions.
+These scripts also exist as GitHub Gists. The maintained versions are in this repository.
 
 - [Decompress to True-Scale](https://gist.github.com/HaydenReeve/fb2aaa86d2701e4e5cb20767b3c80cb7)
 - [Export For FoundryVTT](https://gist.github.com/HaydenReeve/bc42a9748dc73beaa14b708774acf5db)
@@ -137,6 +139,8 @@ For Decompress to True-Scale, its [agent notes](Decompress%20to%20True-Scale/AGE
 The repository's leak guard blocks commits and pushes that hold personal or machine-specific data. Set it up once in each clone, as the [hooks README](.githooks/README.md) describes. The shared checks in [`HaydenReeve/.github`](https://github.com/HaydenReeve/.github) read every pull request, and a leak, a failing unit test, or new text that breaks the prose rules blocks the merge.
 
 ## Credits
+
+Two of the scripts reuse other people's work.
 
 - Decompress to True-Scale builds on a Lua port of [SpriteFusion PixelSnapper](https://github.com/Hugo-Dz/spritefusion-pixel-snapper).
 - Import PDN to Aseprite adapts its parser from pypdn by Addison Elliott and its decompression from lua-compress-deflatelua by David Manura, both under the MIT licence.

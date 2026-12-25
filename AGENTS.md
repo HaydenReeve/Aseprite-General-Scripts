@@ -1,10 +1,14 @@
 # AGENTS
 
+These notes cover commits, layout, and upkeep for the whole repository.
+
 ## Commit Standard
 
 All commits must use the `git-commit-standards` skill. Commits require user approval before pushing.
 
 ## Structure
+
+Each script has a folder at the root, and the automated tests sit apart in `tests/`.
 
 ```
 ├── Decompress to True-Scale/   # Mixel decompression script (V5)
@@ -22,6 +26,8 @@ All commits must use the `git-commit-standards` skill. Commits require user appr
 
 ## Maintenance
 
-- Each script lives in its own folder with a single `.lua` entry point.
+Follow these rules when you add or change a script.
+
+- Each script lives in its own folder with one `.lua` entry point.
 - Scripts are symlinked into `%APPDATA%\Aseprite\scripts` for development.
-- Test artifacts (output PNGs, trace files) are gitignored.
+- Test artefacts (output PNGs, trace files) are gitignored.
