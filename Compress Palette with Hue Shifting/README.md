@@ -54,8 +54,8 @@ Visible UI params, plus:
 | `chroma_ceiling`      | 0.30    | Hard chroma cap (sRGB gamut safety). |
 | `achromatic_threshold`| 0.02    | OKLab chroma below which a colour joins the grey ramp. |
 | `grey_budget`         | 3       | Grey ramp stops when achromatic colours are present and `size_mode = Total colours`. |
-| `shared_shadow`       | true    | Replace the darkest stop of every chromatic ramp with one weighted average. This makes the palette smaller. |
-| `shared_highlight`    | true    | Do the same with the brightest stop. |
+| `shared_shadow`       | true    | Replace the darkest stop of every chromatic ramp with one weighted OKLab average, emitted once. This improves ramp cohesion and makes the palette smaller. |
+| `shared_highlight`    | true    | Do the same with the brightest stop. `preserve_contrast` turns this off. |
 | `accent_detection`    | true    | Enable rare-or-vivid accent preservation. |
 | `max_accent_slots`    | 8       | Maximum palette entries reserved for accents. |
 | `accent_score_threshold` | 0.55 | Combined chroma + visibility score threshold for accent eligibility. |

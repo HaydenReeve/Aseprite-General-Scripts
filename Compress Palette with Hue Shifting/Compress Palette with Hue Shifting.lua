@@ -665,7 +665,7 @@ local function partition_accents(chromatic, accent_key_set)
 end
 
 -- Promote per-cluster chroma outliers to the accent list. Without this, a vivid
--- eye red folded into a hue-neighbouring brown ramp would otherwise dilute the cluster's
+-- eye red folded into a hue-neighbouring brown ramp would dilute the cluster's
 -- C_base and lose its punch. This pass strips those entries before ramp synthesis.
 -- Mutates `clusters` (removes promoted indices) and returns a list of promoted entries.
 local function promote_cluster_outliers(clusters, chrom_pool, slots_remaining, pixel_floor, abs_chroma_floor)
@@ -720,7 +720,7 @@ end
 -- per-cluster outliers; this pass targets tiny clusters that would otherwise
 -- get a full synthesised ramp.
 --
--- Qualification: `#cluster <= 3`, total cluster pixel weight below
+-- Qualification: `#cluster <= 6`, total cluster pixel weight below
 -- `mass_cap`, AND max member chroma >= `cluster_gate`. Members with chroma
 -- >= `member_floor` are emitted as verbatim accents.
 local function promote_sparse_clusters(clusters, chrom_pool, slots_remaining,

@@ -14,7 +14,7 @@ The script is one Lua file. Its design and research sit beside it.
 
 - `Compress Palette with Hue Shifting.lua`: single Lua entry point.
 - `docs/design.md`: synthesised algorithm design.
-- `research/`: four standalone research reports (OKLab, hue shifting, existing implementations, ramp detection). Treat as source of truth for algorithm decisions.
+- `research/`: five standalone research reports (OKLab, hue shifting, existing implementations, ramp detection, and accent preservation). Treat as source of truth for algorithm decisions.
 
 ## Conventions
 

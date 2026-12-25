@@ -40,7 +40,7 @@ The script carries its own colour conversions in Lua.
 
 ## Hue clustering
 
-This step groups chromatic colours by hue, and each group becomes a ramp.
+This step groups chromatic colours by hue. Each group becomes a ramp, unless every colour in it became an accent.
 
 - Circular k-means on OKLCh hue, weighted by pixel frequency.
 - Chroma threshold: colours with C < `achromatic_threshold` (≈ 0.02 in OKLab) go into a dedicated **grey ramp** (no hue, lightness only).
@@ -66,7 +66,7 @@ Each hue cluster supplies the base hue, lightness bounds, and chroma for its ram
 
 ## Pixel remap: constrained per-ramp (critique 1)
 
-A source colour can only move to a stop in the ramp that its cluster produced.
+A chromatic colour moves only to a stop in its cluster's ramp, unless the script keeps it as an accent.
 
 - During clustering, each source colour is assigned to a ramp.
 - Remap each source colour to the nearest stop **within its assigned ramp** (not the global nearest). This prevents cross-ramp hopping.
@@ -112,7 +112,7 @@ The sprite's colour mode decides whether the script runs.
 
 ## Palette ordering (critique 13)
 
-A fixed order keeps each ramp together in the palette.
+The palette follows a fixed order.
 
 - Output palette ordered by ramp, then by lightness ascending.
 - Ramps ordered by base hue ascending (0° red first, then orange, yellow, green, cyan, blue, magenta).
@@ -121,7 +121,7 @@ A fixed order keeps each ramp together in the palette.
 
 ## Style and structure conventions (from existing scripts)
 
-The script follows the patterns of the repository's other scripts.
+The script mostly follows the patterns of `Decompress to True-Scale`.
 
 - Single `.lua` file at folder root.
 - Top-level `DEFAULT_CONFIG` table for tunables.
