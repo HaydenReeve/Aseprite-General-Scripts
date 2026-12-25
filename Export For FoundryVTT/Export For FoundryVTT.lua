@@ -11,12 +11,12 @@
 --
 -- Notes:
 -- - Your sprite must be saved before running the script.
--- - The script exports PNG frames beside the source file, exporting every slice when slices
---   exist (or the whole sprite when they do not), ignoring background layers, with optional
---   white outline, optional nearest-neighbour upscaling, a configurable output base name, and
---   optional slice-name filenames in "{Slice} Token {Parent Folder} 001" format.
+-- - The script exports PNG frames beside the source file. It exports every slice when slices
+--   exist (or the whole sprite when they do not) and ignores background layers. The white
+--   outline and nearest-neighbour upscaling are optional. You can set the output base name,
+--   and choose slice-name filenames in "{Slice} Token {Parent Folder} 001" format.
 -- - Empty slices are ignored to match Aseprite's export behaviour.
--- - Outline is applied within exact export bounds, so tightly cropped slices can clip it.
+-- - Outline is applied within exact export bounds. A slice cropped close to its art can clip it.
 
 local function fail(message)
     if app.isUIAvailable then
@@ -215,7 +215,7 @@ end
 local quiet = options.quiet
 local parentFolderName = getLastPathComponent(path)
 
--- Helper for filename based on native Aseprite behavior
+-- Helper for filename based on native Aseprite behaviour
 local function getFrameFilename(base, frameIndex)
     local prefix, numStr = splitTrailingNumber(base)
     if prefix and numStr then

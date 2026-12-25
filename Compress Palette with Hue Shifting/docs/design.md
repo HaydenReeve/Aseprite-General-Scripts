@@ -3,9 +3,11 @@
 Synthesised from the four research reports in `../research/`.
 
 ## Goal
-Reduce a sprite's palette to a small set of perceptually distinct, hue-shifted ramps reminiscent of handcrafted retro pixel art. Operate in OKLab/OKLCh for perceptual fidelity, not RGB or HSV.
+Reduce a sprite's palette to a small set of perceptually distinct, hue-shifted ramps reminiscent of handcrafted retro pixel art. Operate in OKLab and OKLCh, which are more perceptually faithful than RGB or HSV.
 
 ## High-level pipeline
+
+Source pixels pass through these steps before the script rewrites the sprite.
 
 ```
 Sprite pixels
@@ -20,18 +22,26 @@ Sprite pixels
 
 ## Modes (user-selectable)
 
-- **Hybrid** (default): detect ramps; resample lightness with smoothstep; bias endpoints toward warm/cool temperature *attractors* (not fixed offsets) with strength slider.
+The mode controls how strongly the script restyles the sprite.
+
+- **Hybrid** (default): detect ramps; resample lightness with smoothstep; bias endpoints toward warm and cool temperature *attractors* (not fixed offsets) with strength slider.
 - **Stylise**: same pipeline as Hybrid but with strength = 1.0 and forced shared shadow.
 
 `Preserve` mode dropped: critique 8 notes naive weighted k-means doesn't preserve ramp structure. Within-ramp constrained quantisation is already the Hybrid default with strength = 0, which is good enough for v0.1.
 
 ## OKLab implementation
+
+The script carries its own colour conversions in Lua.
+
 - Ottosson's matrices, verbatim (research report 01, §5).
 - `cbrt` helper since Lua lacks one.
 - sRGB ↔ linear ↔ OKLab ↔ OKLCh chain, cached per unique source colour.
 - Gamut clipping after synthesis: hue-preserving chroma reduction (keep L, h; binary-search C inside sRGB).
 
 ## Hue clustering
+
+This step groups chromatic colours by hue. Each group becomes a ramp, unless every colour in it became an accent.
+
 - Circular k-means on OKLCh hue, weighted by pixel frequency.
 - Chroma threshold: colours with C < `achromatic_threshold` (≈ 0.02 in OKLab) go into a dedicated **grey ramp** (no hue, lightness only).
 - Cap requested k to `min(user_k, distinct_chromatic_colours)` to avoid empty clusters (critique 2).
@@ -39,6 +49,9 @@ Sprite pixels
 - Default k = 4 hue ramps + grey if any achromatic colours exist. "Auto" uses elbow on WCSS up to k_max = 8.
 
 ## Ramp construction
+
+Each hue cluster supplies the base hue, lightness bounds, and chroma for its ramp.
+
 - Stops per ramp: default 4, user-overridable. "Auto" uses source ramp's L span: wide span → 4-5 stops; narrow → 2-3.
 - Lightness curve: smoothstep-spaced. Bounds adaptive (critique 7): `L_min` = source cluster L percentile 5; `L_max` = percentile 95. Strength = 1.0 lerps toward (0.15, 0.92) absolute bounds.
 - Hue-shift via **temperature attractor** (critique 5):
@@ -51,14 +64,17 @@ Sprite pixels
 - Shared shadow anchor: optional via advanced config; **off by default** in v0.1 (critique 1: risk of muddying when ramp identity matters more for testing).
 - Gamut clipping: hue-preserving chroma reduction (binary search C with L, h fixed) after every synthesis.
 
-## Pixel remap — constrained per-ramp (critique 1)
+## Pixel remap: constrained per-ramp (critique 1)
+
+A chromatic colour moves only to a stop in its cluster's ramp, unless the script keeps it as an accent.
+
 - During clustering, each source colour is assigned to a ramp.
 - Remap each source colour to the nearest stop **within its assigned ramp** (not the global nearest). This prevents cross-ramp hopping.
 - Achromatic source colours map to the grey ramp.
-- No dithering.
-- Alpha policy (critique 3): exclude alpha-0 pixels from histogram; preserve original alpha on write; partially transparent pixels get their RGB remapped, alpha untouched.
+- The remap doesn't dither.
+- Alpha policy (critique 3): exclude alpha-0 pixels from histogram; preserve original alpha on write; semi-transparent pixels get their RGB remapped, alpha untouched.
 
-## UI surface (minimal — critique 9)
+## UI surface (minimal, critique 9)
 
 Visible in v0.1:
 - Mode: `Hybrid | Stylise` (default Hybrid)
@@ -71,12 +87,15 @@ Visible in v0.1:
 Advanced (collapsible / hidden in v0.1, exposed via CLI only):
 - `highlight_pull`, `shadow_pull`, `chroma_ceiling`, `shared_shadow`, `warm_attractor_hue`, `cool_attractor_hue`, `achromatic_threshold`.
 
-No `Preview` button in v0.1 (critique 10): "New layer" output is already non-destructive — the user can toggle visibility to compare. Avoids preview/undo complexity for first iteration.
+No `Preview` button in v0.1 (critique 10): "New layer" output is already non-destructive. The user can toggle visibility to compare. This avoids the complexity of preview and undo in the first iteration.
 
 ## CLI params
 Same names as UI keys plus all advanced fields, plus `raise_errors`.
 
 ## Cel / frame / layer policy (critique 11)
+
+These rules decide which pixels the script reads and where it writes them.
+
 - Collect pixels from **all visible cels across all frames** (single colour pool).
 - Skip hidden and locked layers.
 - Output mode `New layer`: create one new top-level layer named `Compressed (Hue-Shifted)` with one cel per frame containing remapped pixels (flat composite of input). Avoid name collision with `_2`, `_3` suffix.
@@ -84,17 +103,26 @@ Same names as UI keys plus all advanced fields, plus `raise_errors`.
 - Wrap the whole apply in one `app.transaction` for single-undo.
 
 ## Pixel format policy (critique 4)
-- v0.1 supports RGB(A) sprites only. Indexed mode: `fail()` with a clear message instructing user to convert to RGB first (Sprite > Color Mode > RGB).
+
+The sprite's colour mode decides whether the script runs.
+
+- v0.1 supports RGB(A) sprites only. Indexed mode: `fail()` with a clear message instructing user to convert to RGB first (`Sprite > Color Mode > RGB`).
 - Grayscale: same treatment as Indexed for v0.1.
 - Indexed support is the first follow-up after the prototype is validated.
 
 ## Palette ordering (critique 13)
+
+The palette follows a fixed order.
+
 - Output palette ordered by ramp, then by lightness ascending.
 - Ramps ordered by base hue ascending (0° red first, then orange, yellow, green, cyan, blue, magenta).
 - Grey ramp last.
 - First entry reserved for transparent if sprite has any alpha-0 pixels.
 
-## Style/structure conventions (from existing scripts)
+## Style and structure conventions (from existing scripts)
+
+The script mostly follows the patterns of `Decompress to True-Scale`.
+
 - Single `.lua` file at folder root.
 - Top-level `DEFAULT_CONFIG` table for tunables.
 - `COMMAND_TITLE` and `OUTPUT_LAYER_NAME` constants.
@@ -105,11 +133,16 @@ Same names as UI keys plus all advanced fields, plus `raise_errors`.
 - Use Lua 5.4 `<const>` for compile-time constants (Aseprite ships 5.4).
 
 ## Spike plan (critique 12)
-Skip the Python spike. Algorithm is small; the risky parts are Aseprite integration. Go directly to a Lua prototype. If colour-math debugging gets painful, drop in a focused Python script later.
+Skip the Python spike and go directly to a Lua prototype.
+
+The algorithm is small, and the risky parts are Aseprite integration. If colour-math debugging gets painful, drop in a focused Python script later.
 
 ## Out of scope for v0.1
+
+The first version leaves out these features.
+
 - Dithering (not pixel-art style by default).
 - Palette export to .pal/.gpl (Aseprite has built-in).
-- Per-region/selection compression (only whole sprite).
-- Animation-aware compression (treat all frames as one colour pool — acceptable for v0.1).
+- Compression of a region or selection (only the whole sprite).
+- Animation-aware compression (treat all frames as one colour pool, which is acceptable for v0.1).
 - Indexed-mode sprites (start with RGBA only; document the limitation).

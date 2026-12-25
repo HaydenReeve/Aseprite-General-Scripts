@@ -7,7 +7,7 @@
 -- This script is pure Lua. It reads Paint.NET .pdn files directly and rebuilds
 -- supported bitmap layers inside a new Aseprite sprite.
 --
--- Embedded parser/decompression logic is adapted from two MIT-licensed projects:
+-- The embedded parser and decompression logic is adapted from two MIT-licensed projects:
 -- - pypdn by Addison Elliott
 -- - lua-compress-deflatelua by David Manura
 

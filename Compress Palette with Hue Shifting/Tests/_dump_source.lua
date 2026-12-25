@@ -1,4 +1,4 @@
--- Histogram all source pixels across all frames/layers, sorted by count.
+-- Histogram all source pixels across all frames and layers, sorted by count.
 -- Plus filter to "greenish" pixels to see the eye-colour cluster.
 local spr = app.activeSprite
 local pc = app.pixelColor

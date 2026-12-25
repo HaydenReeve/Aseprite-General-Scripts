@@ -2043,8 +2043,8 @@ local function computeIntegerRemapInfo(data, basePitch, targetWidth, targetHeigh
     end
 
     -- Fallback: if no collapse found after reboundRow, search from peakRow+1
-    -- for a near-miss drop (just above 50%) to handle sprites where the collapse
-    -- occurs before the rebound (e.g. non-standard token anatomy).
+    -- for a near-miss drop (slightly above 50%). This handles sprites where the
+    -- collapse occurs before the rebound (for example, non-standard token anatomy).
     -- Only runs when a rebound was found (reboundRow < targetHeight); without a
     -- rebound the pose lacks standing anatomy and the remap should be skipped.
     if collapseRow >= targetHeight and reboundRow < targetHeight then
@@ -2562,7 +2562,7 @@ local function attemptContentAnchoredResample(data, basePitch, targetWidth, targ
     -- Sample each cell with majority vote (30% opaque threshold)
     local opaqueThresholdRatio = 0.3
     local result = createImageData(targetWidth, targetHeight)
-    -- Initialize all pixels to transparent
+    -- Initialise all pixels to transparent
     for ty = 0, targetHeight - 1 do
         for tx = 0, targetWidth - 1 do
             setPixel(result, tx, ty, { r = 0, g = 0, b = 0, a = 0 })
@@ -3477,8 +3477,8 @@ end
 -- Batch mode: skip dialog when running headless.
 -- Default behaviour (no params): saves a sibling "<file> Output.png" with frame 1 only,
 -- preserving the legacy contract used by Tests/.
--- Extended behaviour: when --script-param mode=in_place is supplied, processes all frames,
--- optionally centre-pads the canvas to target=N (square), and saves back into the same
+-- Extended behaviour: with --script-param mode=in_place, the script processes all frames.
+-- It optionally centre-pads the canvas to target=N (square), and saves back into the same
 -- aseprite file in place. This is intended for downstream pipelines that need a true
 -- multi-frame in-place True-Scale.
 if not app.isUIAvailable then

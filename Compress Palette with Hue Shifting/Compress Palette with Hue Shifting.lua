@@ -217,9 +217,9 @@ end
 -- ============================================================
 
 -- Walk every frame's *composited* output. This matches what an exporter sees
--- and prevents hidden/overpainted cel pixels from polluting the histogram.
--- A colour appearing on multiple frames is counted on each frame, naturally
--- weighting frame-stable colours over single-frame AA noise. We also track
+-- and prevents hidden or overpainted cel pixels from polluting the histogram.
+-- A colour appearing on multiple frames is counted on each frame, which
+-- weights frame-stable colours over single-frame AA noise. We also track
 -- the number of distinct frames each colour appears on so accent scoring can
 -- reward frame-consistent vivid colours.
 local function collect_histogram(sprite)
@@ -414,8 +414,8 @@ local function build_chromatic_ramp(entries, cluster_indices, cfg, stops_overrid
     local L_hi = lerp(L_hi_src, L_hi_abs, s)
 
     -- C_base from a high percentile (P90) so cluster vibrancy survives the bell curve.
-    -- For small clusters where P90 collapses to the max, fall back to P75 to avoid
-    -- a single residual outlier blowing the ramp out (per-cluster promotion has
+    -- For small clusters, P90 collapses to the max. Fall back to P75 there to stop
+    -- one residual outlier blowing the ramp out (per-cluster promotion has
     -- already stripped the strongest outliers upstream).
     local cs_sorted = { table.unpack(Cs) }
     table.sort(cs_sorted)
@@ -504,10 +504,12 @@ local function build_grey_ramp(entries, indices, cfg, stops_override)
 end
 
 -- ============================================================
--- Shared anchors: weighted-OKLab average of all chromatic ramps' endpoint stops.
--- Replaces each ramp's stop[1] (shadow) and/or stop[n] (highlight) with the merged colour.
--- Returns the merged RGB for each end (or nil if not applied).
+-- Shared anchors
 -- ============================================================
+
+-- Averages all chromatic ramps' endpoint stops in weighted OKLab.
+-- Replaces each ramp's stop[1] (shadow), stop[n] (highlight), or both with the merged colour.
+-- Returns the merged RGB for each end (or nil if not applied).
 
 local function compute_anchor_oklab(ramps, stop_picker)
     local sL, sa, sb, sw = 0, 0, 0, 0
@@ -570,7 +572,7 @@ end
 -- ============================================================
 
 -- Compute combined salience (chroma MAD + visibility + frame coverage) for chromatic entries.
--- Returns: scores[i] in [0,1] per chromatic index, or nil if input too small/degenerate.
+-- Returns: scores[i] in [0,1] per chromatic index, or nil if input is too small or degenerate.
 local function compute_accent_scores(chromatic, total_pixels, total_frames)
     local n = #chromatic
     if n < 4 then return nil end
@@ -596,15 +598,15 @@ local function compute_accent_scores(chromatic, total_pixels, total_frames)
     if log_denom < 1e-6 then log_denom = 1e-6 end
 
     local tf = math.max(1, total_frames or 1)
-    -- Upper frequency guard: ignore very common colours (≥ 12% of opaque pixels);
+    -- Upper frequency guard: ignore common colours (≥ 12% of opaque pixels);
     -- those belong in ramps, not as standalone accents.
     local common_cutoff = math.max(1, total_pixels * 0.12)
     -- Pixel floor: skip 1-pixel noise on larger sprites; preserve singletons on tiny sprites.
     local pixel_floor = (total_pixels < 512) and 1 or math.max(2, math.ceil(total_pixels / 2000))
 
-    -- Accents are chroma-led. Visibility and frame coverage act as GATES, not
-    -- rewards: rewarding either pulls common ramp colours into the accent slots
-    -- (the eye-red case where w=24 vivid loses to a w=210 mid-chroma skin tone).
+    -- Accents are chroma-led. Visibility and frame coverage act as GATES.
+    -- Rewarding either one pulls common ramp colours into the accent slots.
+    -- For example, a vivid eye red (w=24) loses to a mid-chroma skin tone (w=210).
     local scores = {}
     for i = 1, n do
         local e = chromatic[i]
@@ -619,10 +621,10 @@ local function compute_accent_scores(chromatic, total_pixels, total_frames)
             local z = (e.C - median_c) / sigma_hat
             local S_c = math.max(0, math.min(1, z / 3.0))
             -- Light frame-stability tiebreaker: a vivid colour that recurs is more
-            -- likely an intentional accent than a one-frame artefact, but the
+            -- likely an intentional accent than a one-frame artefact. The
             -- weight is small so it cannot promote a mid-chroma colour above a
             -- high-chroma one. Capped so single-cel-but-many-pixel accents
-            -- (cel covers one frame, eg. eye glint) aren't unfairly penalised.
+            -- (cel covers one frame, for example an eye glint) aren't unfairly penalised.
             local frame_factor = 0.85 + 0.15 * math.min(1.0, frames / math.max(2, tf * 0.5))
             scores[i] = S_c * frame_factor
         end
@@ -662,13 +664,13 @@ local function partition_accents(chromatic, accent_key_set)
     return filtered, to_orig
 end
 
--- Promote per-cluster chroma outliers to the accent list. The eye-red case: a vivid
--- colour folded into a hue-neighbouring brown ramp would otherwise dilute the cluster's
+-- Promote per-cluster chroma outliers to the accent list. Without this, a vivid
+-- eye red folded into a hue-neighbouring brown ramp would dilute the cluster's
 -- C_base and lose its punch. This pass strips those entries before ramp synthesis.
 -- Mutates `clusters` (removes promoted indices) and returns a list of promoted entries.
 local function promote_cluster_outliers(clusters, chrom_pool, slots_remaining, pixel_floor, abs_chroma_floor)
     if slots_remaining <= 0 then return {} end
-    -- Collect all per-cluster candidates globally so the best score wins, not the earliest cluster.
+    -- Collect all per-cluster candidates globally so the highest score wins over cluster order.
     local candidates = {}     -- { ci, idx_in_cluster, entry, score }
     for ci, cluster in ipairs(clusters) do
         if #cluster >= 3 then
@@ -711,14 +713,14 @@ local function promote_cluster_outliers(clusters, chrom_pool, slots_remaining, p
     return promoted
 end
 
--- Promote sparse high-chroma clusters (e.g. a 2-pixel saturated eye colour) to
--- accents BEFORE ramp synthesis, so the source colour renders verbatim instead
--- of being remapped to a desaturated synthesised stop. Complements
+-- Promote sparse high-chroma clusters (for example, a 2-pixel saturated eye
+-- colour) to accents BEFORE ramp synthesis. The source colour then renders
+-- verbatim instead of being remapped to a desaturated synthesised stop. Complements
 -- `promote_cluster_outliers` which only fires for clusters of size >= 3 with
 -- per-cluster outliers; this pass targets tiny clusters that would otherwise
 -- get a full synthesised ramp.
 --
--- Qualification: `#cluster <= 3`, total cluster pixel weight below
+-- Qualification: `#cluster <= 6`, total cluster pixel weight below
 -- `mass_cap`, AND max member chroma >= `cluster_gate`. Members with chroma
 -- >= `member_floor` are emitted as verbatim accents.
 local function promote_sparse_clusters(clusters, chrom_pool, slots_remaining,
@@ -856,7 +858,7 @@ local function flatten_palette(ramps, alpha_present, shared_dark, shared_light, 
         end
     end
 
-    -- Grey ramps (each entry distinct, no sharing across grey ramps in v0.2)
+    -- Grey ramps (each entry is distinct, and v0.2 shares none across grey ramps)
     local grey_offset = n_chrom
     for gi, r in ipairs(grey) do
         local ri = grey_offset + gi
@@ -891,7 +893,7 @@ local function build_remap(entries, assignments, palette_entries, ordered_ramps,
     return remap
 end
 
--- Solve stops_per_chrom_ramp to hit target_colours budget, given grey reserve and shared anchors.
+-- Solve stops_per_chrom_ramp to hit the target_colours budget. Allow for the grey reserve and shared anchors.
 -- palette_size = n_chrom * stops - savings + grey_stops + alpha_slot
 -- where savings = (shared_dark ? n_chrom-1 : 0) + (shared_light ? n_chrom-1 : 0)
 -- Returns: base_stops (int), per_ramp_extra (table of additional stops for ramps with widest L-span).
@@ -1019,7 +1021,7 @@ local function run(cfg)
         return
     end
 
-    -- 2. Convert all unique colours to OKLab/OKLCh
+    -- 2. Convert all unique colours to OKLab and OKLCh
     local entries = {}
     for key, w in pairs(hist) do
         local r = math.floor(key / 65536) % 256
@@ -1055,9 +1057,9 @@ local function run(cfg)
         if scores then
             local hard_cap = math.max(0, math.floor((#chromatic - 1) / 3))
             local cap = math.min(cfg.max_accent_slots, hard_cap)
-            -- Reserve at least half the slots for per-cluster promotion downstream,
-            -- which is the only signal that can rescue intra-cluster vivid outliers
-            -- (e.g. an eye red trapped inside a brown cluster's k-means partition).
+            -- Reserve at least half the slots for per-cluster promotion downstream.
+            -- That promotion is the only signal that can rescue intra-cluster vivid outliers
+            -- (for example, an eye red trapped inside a brown cluster's k-means partition).
             -- Initial pass only takes genuine sprite-wide outliers; promotion picks
             -- up local outliers afterwards.
             local initial_cap = math.max(1, math.floor(cap / 2))
@@ -1136,9 +1138,9 @@ local function run(cfg)
         clusters, centroids = kept_c, kept_h
     end
 
-    -- 5b. Sparse-cluster promotion: a vivid-but-rare colour cluster (e.g. an eye
-    -- highlight comprising 2 saturated greens) would otherwise be synthesised
-    -- into a full ramp and the source pixels remapped to a desaturated stop.
+    -- 5b. Sparse-cluster promotion. Take a vivid but rare colour cluster, such as
+    -- an eye highlight of 2 saturated greens. Without promotion, it becomes
+    -- a full ramp and the source pixels are remapped to a desaturated stop.
     -- Promoting all members to verbatim accents preserves the original colour
     -- and frees a ramp slot.
     if cfg.accent_detection and #clusters > 0 then
@@ -1167,9 +1169,9 @@ local function run(cfg)
         end
     end
 
-    -- 5c. Per-cluster outlier promotion: catches vivid colours bucketed into a
-    -- hue-neighbouring ramp (e.g. red eye dropped into a brown ramp) that would
-    -- otherwise be averaged out by the cluster's chroma percentile.
+    -- 5c. Per-cluster outlier promotion. It catches vivid colours bucketed into a
+    -- hue-neighbouring ramp (for example, a red eye dropped into a brown ramp).
+    -- Those colours would otherwise be averaged out by the cluster's chroma percentile.
     if cfg.accent_detection and #clusters > 0 then
         local slots_left = cfg.max_accent_slots - #accents
         if slots_left > 0 then
@@ -1195,7 +1197,7 @@ local function run(cfg)
     end
 
     -- 6. Decide stops per ramp.
-    -- If size_mode = "Total colours", solve from target_colours budget given shared-anchor savings.
+    -- If size_mode = "Total colours", solve from the target_colours budget and shared-anchor savings.
     local stops_override
     local per_ramp_extra = nil
     if cfg.size_mode == "Total colours" then
