@@ -12,7 +12,7 @@ Each script has a folder at the root, and the automated tests sit apart in `test
 
 ```
 ├── Decompress to True-Scale/   # Mixel decompression script (V5)
-│   ├── Tests/                  # 7 test cases with pass images
+│   ├── Tests/                  # Test cases, most with pass images
 │   ├── docs/                   # Research notes
 │   ├── AGENTS.md               # Script-specific testing instructions
 │   ├── CHANGELOG.md            # Version history

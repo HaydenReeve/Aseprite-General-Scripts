@@ -36,7 +36,6 @@ These settings control how the script builds and applies the palette.
 - **Ramps**: number of hue ramps. `0` = auto (elbow method on hue WCSS).
 - **Stops per ramp**: colours per ramp when `Size by = Ramps x Stops`. `0` = auto, derived from source lightness span.
 - **Strength**: blends source-derived ramp parameters with the stylised reference (warm highlights and cool shadows). `0` = preserve source, `1` = full stylisation.
-- **Share shadow anchor** / **Share highlight anchor**: replace every chromatic ramp's darkest / brightest stop with one weighted-OKLab averaged colour, emitted once in the palette. Improves ramp cohesion and reduces palette size. Both on by default.
 - **Preserve accents**: detect rare, high-chroma source colours (vivid rim lights, glow specks, attention-grabbing details) and reserve them as standalone palette entries instead of folding them into a ramp. On by default.
 - **Accent slots**: hard cap on how many accents the script may reserve. The script also self-limits to `floor((n_chromatic - 1) / 3)` so ramps still get most of the palette.
 - **Preserve contrast**: keep adjacent regions visually distinct. Each chromatic ramp gets its own highlight (instead of one shared light anchor). Highlight lightness also comes down, so warm and cool tops don't bleach toward neutral white. On by default. Trade-off: slightly larger palette and less ramp-to-ramp cohesion at the highlight end.
@@ -55,8 +54,8 @@ Visible UI params, plus:
 | `chroma_ceiling`      | 0.30    | Hard chroma cap (sRGB gamut safety). |
 | `achromatic_threshold`| 0.02    | OKLab chroma below which a colour joins the grey ramp. |
 | `grey_budget`         | 3       | Grey ramp stops when achromatic colours are present and `size_mode = Total colours`. |
-| `shared_shadow`       | true    | Merge all chromatic ramps' darkest stop to one anchor. |
-| `shared_highlight`    | true    | Merge all chromatic ramps' brightest stop to one anchor. |
+| `shared_shadow`       | true    | Replace the darkest stop of every chromatic ramp with one weighted average. This makes the palette smaller. |
+| `shared_highlight`    | true    | Do the same with the brightest stop. |
 | `accent_detection`    | true    | Enable rare-or-vivid accent preservation. |
 | `max_accent_slots`    | 8       | Maximum palette entries reserved for accents. |
 | `accent_score_threshold` | 0.55 | Combined chroma + visibility score threshold for accent eligibility. |
