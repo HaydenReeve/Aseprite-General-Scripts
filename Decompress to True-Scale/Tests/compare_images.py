@@ -1,7 +1,6 @@
 """Compare two PNG images pixel-by-pixel and report mismatches."""
 
 import sys
-from pathlib import Path
 
 try:
     from PIL import Image
@@ -53,7 +52,7 @@ def compare_images(output_path: str, pass_path: str):
     print(f"Mismatches: {mismatches}")
 
     if mismatches > 0:
-        print(f"\nFirst mismatches (up to 20):")
+        print("\nFirst mismatches (up to 20):")
         for x, y, op, pp in first_mismatches:
             print(f"  ({x},{y}): output={op} pass={pp}")
         print("\nFAIL")

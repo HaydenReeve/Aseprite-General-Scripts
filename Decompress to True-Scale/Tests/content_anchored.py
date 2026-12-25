@@ -4,10 +4,11 @@ Divide the opaque source region into the correct number of cells
 based on pass dimensions, using as even a distribution as possible.
 """
 
+import collections
+import os
+
 import numpy as np
 from PIL import Image
-import os
-import collections
 
 base = os.path.dirname(os.path.abspath(__file__))
 
@@ -94,7 +95,7 @@ def content_anchored_resample(src_arr, target_h, target_w, pitch=None):
     3. Apply ratio to determine correct column count
     4. Anchor: bottom for rows, right-edge for columns
     """
-    h, w = src_arr.shape[:2]
+    h, _ = src_arr.shape[:2]
     if pitch is None:
         pitch = h / target_h
     r0, r1, c0, c1 = find_opaque_bbox(src_arr)

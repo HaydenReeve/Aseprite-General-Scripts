@@ -1,10 +1,14 @@
 """Drive Aseprite iterations: copy baseline aseprite, run wrapper, analyse output."""
 
-import os, shutil, subprocess, sys
-from pathlib import Path
-from collections import Counter
-from PIL import Image
 import math
+import os
+import shutil
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+from PIL import Image
 
 # Set ASEPRITE to the Aseprite executable when it is not on PATH.
 ASEPRITE = os.environ.get("ASEPRITE", "aseprite")
@@ -74,7 +78,7 @@ def overlap(orig, comp, tol=0.04):
     print(f"  high-chroma source colours (C>0.08): {len(high)}")
     print(f"  preserved within ΔE<={tol}: {survived}/{len(high)}")
     if lost:
-        print(f"  lost (top 8 by source chroma):")
+        print("  lost (top 8 by source chroma):")
         for C, rgb, d, near in sorted(lost, reverse=True)[:8]:
             print(
                 f"    src C={C:.3f} #{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X} -> nearest #{near[0]:02X}{near[1]:02X}{near[2]:02X} ΔE={d:.3f}"
@@ -92,7 +96,7 @@ def run_iteration(label, params):
     cmd += ["-script", str(WRAPPER)]
     print(f"\n=== {label} ===")
     print("params:", params)
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
     if r.returncode != 0:
         print("STDOUT:", r.stdout[-2000:])
         print("STDERR:", r.stderr[-2000:])
