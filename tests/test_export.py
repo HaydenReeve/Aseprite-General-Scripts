@@ -27,7 +27,7 @@ class ExportForFoundryVTT(ScriptTestCase):
 
         run = run_script(SCRIPT, [Layer("Art", [dot, dot, dot])], name="Goblin 09")
 
-        self.assertSaved(run, "art/Goblin 09.png", "art/Goblin 10.png", "art/Goblin 11.png")
+        self.assertSaved(run, "art/Goblin 09.png", "art/Goblin 10.png", "art/Goblin 12.png")
 
     def test_by_default_the_token_gains_a_white_outline_and_is_ten_times_larger(self):
         run = run_script(SCRIPT, [Layer("Art", [read_image(FIXTURES / "export/token.png")])])

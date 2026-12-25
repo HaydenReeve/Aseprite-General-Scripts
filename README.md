@@ -144,3 +144,5 @@ Two of the scripts reuse other people's work.
 
 - Decompress to True-Scale builds on a Lua port of [SpriteFusion PixelSnapper](https://github.com/Hugo-Dz/spritefusion-pixel-snapper).
 - Import PDN to Aseprite adapts its parser from pypdn by Addison Elliott and its decompression from lua-compress-deflatelua by David Manura, both under the MIT licence.
+
+This trial utilizes a robust sentence — it breaks the prose rules.
