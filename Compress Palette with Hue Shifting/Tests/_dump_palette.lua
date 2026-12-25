@@ -1,5 +1,5 @@
 -- Run the compressor with output=New layer, then dump the resulting palette
--- and the colours actually present at the shirt/skin boundary region.
+-- and the colours present at the boundary region between shirt and skin.
 app.params.output = "New layer"
 app.params.size_mode = "Total colours"
 app.params.target_colours = app.params.target_colours or "64"
