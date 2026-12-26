@@ -1,0 +1,146 @@
+from itertools import combinations
+from math import dist
+
+from aseprite import FIXTURES, Extension, Layer, ScriptTestCase, read_image
+from PIL import Image
+
+GUARD = read_image(FIXTURES / "animator/guard.png")
+HEAD_COLOUR, CAPE_COLOUR = (255, 80, 80, 255), (140, 60, 220, 255)
+
+
+def on_canvas(art, sprite):
+    """Places the art where the drawing is now, because the canvas grows when a swing needs room."""
+    canvas = Image.new("RGBA", sprite.frames[0].size)
+    left, top, *_ = sprite.frames[0].getbbox()
+    canvas.paste(art.crop(art.getbbox()), (left, top))
+    return canvas
+
+
+def pixels(image):
+    """The places of the pixels that show."""
+    return {divmod(i, image.width)[::-1] for i, pixel in enumerate(image.get_flattened_data()) if pixel[3]}
+
+
+def touches(one, other):
+    return any((x + dx, y + dy) in other for x, y in one for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+
+
+def is_one_piece(places):
+    left, edge = set(places), [next(iter(places))]
+    while edge:
+        x, y = edge.pop()
+        near = {(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)} & left
+        left -= near
+        edge += near
+    return not left
+
+
+def length(places):
+    return max(dist(a, b) for a, b in combinations(places, 2))
+
+
+class SpriteAnimator(ScriptTestCase):
+    def animate(self, art=GUARD, **options):
+        aseprite = Extension("Sprite Animator", [Layer("Guard", [art])])
+        actions = options.pop("actions", None)
+        options = aseprite.lua.table(weapon="blade", actions=actions and aseprite.lua.table(**actions), **options)
+        result, problem = aseprite.api.SpriteAnimator.animate(aseprite.api.app.sprite, options)
+        self.assertIsNone(problem)
+        self.assertResult(len(aseprite.sprite.frames) - 1, result.frames, "It reports the wrong number of frames.")
+        return aseprite.sprite
+
+    def test_the_drawing_keeps_its_pixels_and_the_animation_starts_from_it(self):
+        sprite = self.animate()
+
+        drawing = next(layer for layer in sprite.layers if layer.name == "Guard")
+        guard = on_canvas(GUARD, sprite)
+        self.assertSameImage(guard, drawing.images[0], "The drawing")
+        self.assertSameImage(guard, sprite.frames[0], "The first frame of the file")
+        for action in ("idle", "attack"):
+            self.assertSameImage(guard, sprite.frames[sprite.tags[action][0] - 1], f"The first frame of {action}")
+        for n, image in enumerate(drawing.images[1:], 2):
+            self.assertIsNone(image.getbbox(), f"The drawing's own layer isn't empty in frame {n}.")
+
+    def test_each_action_has_a_tag_with_the_chosen_number_of_frames_and_the_body_shows_in_all_of_them(self):
+        sprite = self.animate(actions={"idle": 2, "walk": 0, "attack": 1, "hit": 5, "fall": 9})
+
+        self.assertResult(
+            {"idle": range(2, 4), "attack": range(4, 5), "hit": range(5, 10), "fall": range(10, 19)},
+            sprite.tags,
+            "The tags are wrong.",
+        )
+        body = next(layer for layer in sprite.layers if layer.name == "Animation/Torso").images
+        still = len(pixels(body[1]))
+        for n, image in enumerate(body[1:], 2):
+            self.assertGreater(len(pixels(image)), still / 2, f"Most of the torso is missing in frame {n}.")
+
+    def test_the_sword_stays_whole_and_in_the_hand_through_the_attack(self):
+        sprite = self.animate(actions={"attack": 8})
+
+        layers = {layer.name: layer.images for layer in sprite.layers}
+        still = length(pixels(layers["Animation/Weapon"][1]))
+        for n in sprite.tags["attack"]:
+            sword, arm = pixels(layers["Animation/Weapon"][n - 1]), pixels(layers["Animation/Weapon arm"][n - 1])
+            self.assertTrue(is_one_piece(sword), f"The sword is in pieces in frame {n}.")
+            self.assertAlmostEqual(still, length(sword), delta=2.5, msg=f"The sword changes length in frame {n}.")
+            self.assertTrue(touches(sword, arm), f"The sword leaves the hand in frame {n}.")
+
+    def test_no_frame_has_a_colour_that_the_drawing_lacks(self):
+        sprite = self.animate()
+
+        allowed = {pixel for pixel in GUARD.get_flattened_data() if pixel[3]}
+        for n, frame in enumerate(sprite.frames, 1):
+            colours = {pixel for pixel in frame.get_flattened_data() if pixel[3]}
+            self.assertResult([], sorted(colours - allowed), f"Frame {n} has new colours.")
+
+    def test_a_part_that_the_user_repaints_moves_as_the_new_part(self):
+        aseprite = Extension("Sprite Animator", [Layer("Guard", [GUARD])])
+        self.assertResult("", aseprite.click("SpriteAnimatorFind"), "Finding the parts failed.")
+        parts = aseprite.api.app.layer
+        found = aseprite.sprite.layers[-1].images[0]
+        head = {place for place in pixels(found) if found.getpixel(place) == HEAD_COLOUR}
+        self.assertTrue(head, "It finds no head.")
+
+        cape = aseprite.api.app.pixelColor.rgba(*CAPE_COLOUR)
+        cel = parts.cel(parts, 1)
+        for x, y in head:
+            cel.image.drawPixel(cel.image, x - cel.position.x, y - cel.position.y, cape)
+        self.assertResult("", aseprite.click("SpriteAnimatorAnimate"), "Animating failed.")
+
+        layers = {layer.name: layer.images for layer in aseprite.sprite.layers}
+        self.assertNotIn("Animation/Head", layers)
+        self.assertResult(len(head), len(pixels(layers["Animation/Cape"][1])), "The cape isn't what was painted.")
+
+    def test_a_sprite_that_it_cannot_animate_gets_a_plain_message(self):
+        def hide(aseprite):
+            aseprite.api.app.layer.isVisible = False
+
+        def turn_grey(aseprite):
+            aseprite.api.app.sprite.colorMode = aseprite.api.ColorMode.GRAY
+
+        def animate_first(aseprite):
+            aseprite.click("SpriteAnimatorAnimate")
+            aseprite.api.app.layer = aseprite.api.app.sprite.layers[3].layers[1]
+
+        def leave(aseprite):
+            pass
+
+        empty = Image.new("RGBA", (16, 16))
+        cases = [
+            ("an empty layer", empty, leave, "That layer is empty on this frame."),
+            ("a hidden layer", GUARD, hide, "That layer is hidden. Show it, then try again."),
+            ("greyscale", GUARD, turn_grey, "Change the sprite to RGB or Indexed first (Sprite > Color Mode)."),
+            (
+                "its own animation",
+                GUARD,
+                animate_first,
+                "That is the animation. Click the layer you drew on, then try again.",
+            ),
+        ]
+        for name, art, prepare, message in cases:
+            with self.subTest(name):
+                aseprite = Extension("Sprite Animator", [Layer("Guard", [art])])
+                prepare(aseprite)
+                before = [layer.name for layer in aseprite.sprite.layers]
+                self.assertResult(message, aseprite.click("SpriteAnimatorFind"), "The message is wrong.")
+                self.assertResult(before, [layer.name for layer in aseprite.sprite.layers], "It changed the layers.")
