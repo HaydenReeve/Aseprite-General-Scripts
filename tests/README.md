@@ -32,7 +32,7 @@ A pass means that, in the cases these tests cover, the script's output still mat
 - **Palette rebuilding.** Import PDN asks Aseprite to build a palette from the picture, and the stand-in ignores the request.
 - **Outlining and scaling.** The stand-in imitates both of these Aseprite commands.
 - **Files and undo.** It records what a script saves but doesn't write a file, so it can't show that Aseprite opens the result. It has no undo.
-- **Selections.** A selection stays where it is when the canvas grows, and in Aseprite it moves along.
+- **Selections.** When the canvas grows, Aseprite moves a selection with it, and the stand-in leaves the selection where it is.
 - **Speed and memory.** No test measures either. Time a sprite of 200 × 200 pixels in Aseprite when you change the limit.
 
 The images also miss some changes inside the scripts. A different `kSeed` in Decompress to True-Scale, a different `kmeans_seed` in Compress Palette, or an `integerSamplerMinPitch` of 30 changes none of them.

@@ -54,7 +54,7 @@ Your drawing's pixels stay as they are, and one undo takes back a whole step.
 
 The parts are a first guess, and you have to check them.
 
-- **Expect to repaint.** On 15 sprites of people that weren't used to build it, 9 needed a small repaint or none, and the other 6 needed more. One reviewer judged that by eye.
+- **Expect to repaint.** On 15 sprites of people that played no part in building it, 9 needed a small repaint or none, and the other 6 needed a larger one. One reviewer judged that by eye.
 - **Always pick the weapon yourself.** `auto` often guesses wrong.
 - **Some poses confuse it.** A weapon held across the body or beside the head, a second weapon, and a wide cape often need repainting.
 - **It doesn't support wings, riders, or snakes.**
