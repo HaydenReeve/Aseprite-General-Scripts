@@ -70,7 +70,8 @@ local function blend(a, b, t)
             pose[key] = { lerp(from[1], to[1], t), lerp(from[2], to[2], t) }
         end
     end
-    pose.streak, pose.rest = near.streak, nil
+    -- A streak never comes before the swing that leaves it.
+    pose.streak, pose.rest = a.streak and near.streak, nil
     return pose
 end
 
@@ -142,6 +143,9 @@ end
 local function bowEnds(L)
     local bow = L[parts.WEAPON]
     local x0, y0, x1, y1 = px.bounds(bow)
+    if not x0 then
+        return nil -- A joint far outside the drawing has thrown the bow off the canvas.
+    end
     local function tie(y)
         for x = x0, x1 do
             if px.get(bow, x, y) ~= 0 then

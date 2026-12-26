@@ -519,6 +519,9 @@ local function removeBowString(R, image)
         end
     end
     local top, bottom = min(y1, y0 + 1), max(y0, y1 - 1)
+    if not (firstX(top) and firstX(bottom)) then
+        return -- A bow painted in loose pieces can have an empty row there.
+    end
     local string = { { firstX(top), y0 + 1 }, { firstX(bottom), y1 - 1 } }
     -- `rows[color][y]` is the furthest forward x of that colour near the line between the bow's tips.
     local rows, counts = {}, {}
@@ -1201,7 +1204,8 @@ local function topple(R, L, p)
         local flat = (180 - J.weapon.angle) % 360 - 180
         local image = turnWeapon(R, progress * flat, { round(J.weapon.grip[1]), round(J.weapon.grip[2]) })
         local toGround = J.foot - lowestRow(image)
-        L[WEAPON] = shift(R, image, p.weaponX, progress < 1 and min(toGround, 0) or toGround)
+        -- It falls faster and faster, and never sinks into the ground.
+        L[WEAPON] = shift(R, image, p.weaponX, min(toGround, toGround * progress ^ 2))
     end
 end
 

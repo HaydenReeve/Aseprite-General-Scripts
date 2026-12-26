@@ -6,6 +6,7 @@ from PIL import Image
 
 GUARD = read_image(FIXTURES / "animator/guard.png")
 HEAD_COLOUR, CAPE_COLOUR = (255, 80, 80, 255), (140, 60, 220, 255)
+WEAPON_COLOUR = (255, 0, 220, 255)
 
 
 def on_canvas(art, sprite):
@@ -42,12 +43,16 @@ def length(places):
 class SpriteAnimator(ScriptTestCase):
     def animate(self, art=GUARD, **options):
         aseprite = Extension("Sprite Animator", [Layer("Guard", [art])])
-        actions = options.pop("actions", None)
-        options = aseprite.lua.table(weapon="blade", actions=actions and aseprite.lua.table(**actions), **options)
-        result, problem = aseprite.api.SpriteAnimator.animate(aseprite.api.app.sprite, options)
-        self.assertIsNone(problem)
-        self.assertResult(len(aseprite.sprite.frames) - 1, result.frames, "It reports the wrong number of frames.")
+        frames = self.run_command(aseprite, "animate", **options).frames
+        self.assertResult(len(aseprite.sprite.frames) - 1, frames, "It reports the wrong number of frames.")
         return aseprite.sprite
+
+    def run_command(self, aseprite, command, weapon="blade", actions=None, **options):
+        options = aseprite.lua.table(weapon=weapon, actions=actions and aseprite.lua.table(**actions), **options)
+        returned = aseprite.api.SpriteAnimator[command](aseprite.api.app.sprite, options)
+        result, problem = returned if isinstance(returned, tuple) else (returned, None)
+        self.assertIsNone(problem)
+        return result
 
     def test_the_drawing_keeps_its_pixels_and_the_animation_starts_from_it(self):
         sprite = self.animate()
@@ -92,6 +97,44 @@ class SpriteAnimator(ScriptTestCase):
         for n, frame in enumerate(sprite.frames, 1):
             colours = {pixel for pixel in frame.get_flattened_data() if pixel[3]}
             self.assertResult([], sorted(colours - allowed), f"Frame {n} has new colours.")
+
+    def test_the_swing_leaves_its_streak_once_and_never_before_it(self):
+        for count in (8, 9, 11):
+            with self.subTest(frames=count):
+                sprite = self.animate(actions={"attack": count})
+                streaks = next(layer for layer in sprite.layers if layer.name == "Animation/Swing and effects").images
+                wide = [n for n, image in enumerate(streaks, 1) if len(pixels(image)) > 80]
+                self.assertResult(1, len(wide), "The wide streak shows in the wrong number of frames.")
+                self.assertIsNone(streaks[wide[0] - 2].getbbox(), "A streak shows before the swing.")
+
+    def test_the_dropped_sword_gets_lower_in_each_frame_until_it_lies_on_the_ground(self):
+        sprite = self.animate(actions={"fall": 6})
+
+        sword = next(layer for layer in sprite.layers if layer.name == "Animation/Weapon").images
+        ground = sprite.frames[1].getbbox()[3]
+        bottoms = [sword[n - 1].getbbox()[3] for n in sprite.tags["fall"]][2:]
+        self.assertResult([ground, ground], bottoms[2:], "The sword doesn't end on the ground.")
+        self.assertLess(bottoms[0], bottoms[1], "The sword hangs in the air.")
+        self.assertLess(bottoms[1], ground, "The sword snaps to the ground.")
+        self.assertLess(ground - bottoms[1], (ground - bottoms[0]) * 0.75, "The sword hangs in the air.")
+
+    def test_a_bow_attack_works_whatever_the_user_does_to_the_bow(self):
+        def move_the_elbow_away(aseprite):
+            for joint in aseprite.api.app.sprite.slices.values():
+                if joint.name == "joint: weapon elbow":
+                    joint.bounds = aseprite.api.Rectangle(70, 70, 3, 3)
+
+        def leave_a_gap_in_the_bow(aseprite):
+            parts = aseprite.api.app.layer
+            cel, pink = parts.cel(parts, 1), aseprite.api.app.pixelColor.rgba(*WEAPON_COLOUR)
+            cel.image.drawPixel(cel.image, 10, 0, pink)  # The top of the hat, far above the rest of the bow.
+
+        for change in (move_the_elbow_away, leave_a_gap_in_the_bow):
+            with self.subTest(change.__name__):
+                aseprite = Extension("Sprite Animator", [Layer("Guard", [GUARD])])
+                self.run_command(aseprite, "find", weapon="bow")
+                change(aseprite)
+                self.assertResult(5, self.run_command(aseprite, "animate", None, {"attack": 5}).frames, "It stopped.")
 
     def test_a_part_that_the_user_repaints_moves_as_the_new_part(self):
         aseprite = Extension("Sprite Animator", [Layer("Guard", [GUARD])])
