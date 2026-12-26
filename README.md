@@ -4,7 +4,7 @@ Lua scripts for Aseprite that snap upscaled pixel art back to its true grid, reb
 
 ![Illustration of a slime sprite snapped from an uneven upscale to true scale, recoloured with hue-shifted ramps, and exported with a white outline](assets/readme/hero.svg)
 
-Each script but one is a self-contained `.lua` file. Run it from the **File > Scripts** menu in Aseprite, or headless with `aseprite -b`. [Sprite Animator](#sprite-animator) is an extension with its own panel.
+All but one of the scripts are single `.lua` files. Run these from the **File > Scripts** menu in Aseprite, or headless with `aseprite -b`. [Sprite Animator](#sprite-animator) is an extension with its own panel.
 
 The scripts serve a workflow that turns pixel art into tokens for tabletop campaigns in FoundryVTT, and they work on any pixel art.
 
@@ -117,9 +117,9 @@ Turns one still sprite into tagged idle, walk, attack, hit, and fall frames, in 
 
 From **Sprite > Sprite Animator > Open panel**, pick the weapon and click **Find parts**. The extension covers your sprite with one colour for each part. Paint over any part that it got wrong, then click **Animate**. Your drawing's pixels stay as they are.
 
-The parts are a first guess. On 15 sprites of people that it had never seen, 9 needed a small repaint or none, as one reviewer judged by eye. It doesn't support wings, riders, or snakes, and it has never run on Windows.
+The parts are a first guess. On 15 sprites of people that weren't used to build it, 9 needed a small repaint or none, and the other 6 needed more. One reviewer judged that by eye. It doesn't support wings, riders, snakes, or sprites over 200 × 200 pixels.
 
-Its [README](Sprite%20Animator/README.md) covers the install, each step, and the limits.
+It has never run on Windows or macOS. Its [README](Sprite%20Animator/README.md) covers the install, each step, and the limits.
 
 ## Gists
 

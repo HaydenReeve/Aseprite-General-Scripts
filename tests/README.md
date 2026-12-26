@@ -27,12 +27,13 @@ A pass means that, in the cases these tests cover, the script's output still mat
 
 - **Menus and dialogs.** Every test runs headless, with script parameters. For Sprite Animator, the tests run the menu commands and never open the panel.
 - **Slices.** No test exports a sliced sprite.
-- **Sprites and layers.** The stand-in has no indexed or greyscale sprites, or tilemaps. It has the layer groups that Sprite Animator makes, but it can't open or save one.
+- **Sprites and layers.** The stand-in has no indexed or greyscale sprites, or tilemaps. It can make a layer group, but it can't open or save one. It adds frames only at the end, and a `Background` layer doesn't grow with the canvas.
 - **Blend modes.** It draws only layers in Normal mode, and raises an error for any other.
 - **Palette rebuilding.** Import PDN asks Aseprite to build a palette from the picture, and the stand-in ignores the request.
 - **Outlining and scaling.** The stand-in imitates both of these Aseprite commands.
 - **Files and undo.** It records what a script saves but doesn't write a file, so it can't show that Aseprite opens the result. It has no undo.
-- **Selections.** No test selects part of a sheet.
+- **Selections.** A selection stays where it is when the canvas grows, and in Aseprite it moves along.
+- **Speed and memory.** No test measures either. Time a sprite of 200 × 200 pixels in Aseprite when you change the limit.
 
 The images also miss some changes inside the scripts. A different `kSeed` in Decompress to True-Scale, a different `kmeans_seed` in Compress Palette, or an `integerSamplerMinPitch` of 30 changes none of them.
 
