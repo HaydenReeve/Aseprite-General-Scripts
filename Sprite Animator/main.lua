@@ -335,8 +335,10 @@ end
 
 local function deleteJoints(sprite)
     for i = #sprite.slices, 1, -1 do
-        if sprite.slices[i].name:find("^joint: ") then
-            sprite:deleteSlice(sprite.slices[i])
+        for _, joint in ipairs(JOINTS) do
+            if sprite.slices[i] and sprite.slices[i].name == joint.slice then
+                sprite:deleteSlice(sprite.slices[i])
+            end
         end
     end
 end
@@ -646,6 +648,44 @@ local function putPartsAway(sprite, overlay, paletteSize)
     deleteJoints(sprite)
 end
 
+-- Lists the visible layers that aren't part of the drawing, such as a floor.
+local function otherLayers(sprite, layers)
+    local others = {}
+    for _, layer in ipairs(visibleImages(sprite.layers)) do
+        local isOther = layer.name ~= PARTS_LAYER and not layer.isReference
+        for _, drawn in ipairs(layers) do
+            isOther = isOther and layer ~= drawn
+        end
+        if isOther then
+            others[#others + 1] = layer
+        end
+    end
+    return others
+end
+
+-- Adds empty frames at the end, and repeats what `others` show in `frame`. Returns the first new frame's number.
+local function addFrames(sprite, count, others, frame)
+    local first, ends = #sprite.frames + 1, {}
+    for i, tag in ipairs(sprite.tags) do
+        ends[i] = tag.toFrame.frameNumber
+    end
+    for _ = 1, count do
+        sprite:newEmptyFrame(#sprite.frames + 1)
+    end
+    -- Aseprite stretches a tag that ends on the last frame over each frame added after it.
+    for i, tag in ipairs(sprite.tags) do
+        tag.toFrame = ends[i]
+    end
+    for _, layer in ipairs(others) do
+        local cel = layer:cel(frame)
+        for at = first, cel and #sprite.frames or 0 do
+            local copy = sprite:newCel(layer, at, cel.image, cel.position)
+            copy.opacity, copy.zIndex = cel.opacity, cel.zIndex
+        end
+    end
+    return first
+end
+
 local function addTags(sprite, tags, first)
     for _, tag in ipairs(tags) do
         local added = sprite:newTag(first, first + #tag.frames - 1)
@@ -657,11 +697,15 @@ local function addTags(sprite, tags, first)
     end
 end
 
--- Adds the result group with one layer for each part that any frame draws. Returns the layers by part.
-local function addResultLayers(sprite, frames)
+-- Adds the result group right above the drawing, with one layer for each part that any frame draws. Returns the layers by
+-- part.
+local function addResultLayers(sprite, frames, drawing)
+    while drawing.parent ~= sprite do
+        drawing = drawing.parent
+    end
     local group, layers = sprite:newGroup(), {}
+    group.stackIndex = drawing.stackIndex + 1
     group.name = RESULT_GROUP
-    group.isExpanded = true
     local bottomToTop = { rig.STICKER, table.unpack(rig.order) }
     for _, part in ipairs(bottomToTop) do
         local isDrawn = false
@@ -679,6 +723,8 @@ local function addResultLayers(sprite, frames)
             layers[part] = layer
         end
     end
+    -- Opening the group also makes the open timeline read the layers' order again, which moving a layer doesn't do.
+    group.isExpanded = true
     return layers
 end
 
@@ -749,9 +795,8 @@ function SpriteAnimator.animate(sprite, options)
         return nil, "Every action is set to 0 frames."
     end
 
-    local first = #sprite.frames + 1
+    local first
     app.transaction("Animate sprite", function()
-        putPartsAway(sprite, overlay, tonumber(note.pal))
         -- The sheet's top left corner on the canvas, which grows when a swing reaches past its edge.
         local sheetX, sheetY = x0 - sheet.originX, y0 - sheet.originY
         if options.grow ~= false then
@@ -762,13 +807,12 @@ function SpriteAnimator.animate(sprite, options)
                 sheetX, sheetY = sheetX + growLeft, sheetY + growTop
             end
         end
-        for _ = 1, #frames do
-            sprite:newEmptyFrame(#sprite.frames + 1)
-        end
+        putPartsAway(sprite, overlay, tonumber(note.pal))
+        first = addFrames(sprite, #frames, otherLayers(sprite, layers), frame)
         -- Tags go in before layers, because Aseprite's open timeline makes room for tag names only when its rows
         -- change.
         addTags(sprite, sheet.tags, first)
-        local rows = addResultLayers(sprite, frames)
+        local rows = addResultLayers(sprite, frames, layers[#layers])
         for number, drawn in ipairs(frames) do
             local at = first + number - 1
             sprite.frames[at].duration = drawn.ms / 1000

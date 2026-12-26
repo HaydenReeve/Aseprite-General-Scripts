@@ -136,6 +136,40 @@ class SpriteAnimator(ScriptTestCase):
                 change(aseprite)
                 self.assertResult(5, self.run_command(aseprite, "animate", None, {"attack": 5}).frames, "It stopped.")
 
+    def test_the_users_own_tags_and_slices_stay_as_they_are(self):
+        aseprite = Extension("Sprite Animator", [Layer("Guard", [GUARD, GUARD, GUARD])])
+        sprite = aseprite.api.app.sprite
+        for name, first in (("all", 1), ("end", 3)):
+            sprite.newTag(sprite, first, 3).name = name
+        sprite.newSlice(sprite, aseprite.api.Rectangle(1, 1, 4, 4)).name = "joint: knee"
+
+        self.run_command(aseprite, "animate", actions={"idle": 2})
+
+        tags = {"all": range(1, 4), "end": range(3, 4), "idle": range(4, 6)}
+        self.assertResult(tags, aseprite.sprite.tags, "The tags are wrong.")
+        self.assertResult(["joint: knee"], [s.name for s in sprite.slices.values()], "The slices are wrong.")
+
+    def test_the_other_visible_layers_repeat_in_the_new_frames(self):
+        meadow = Image.new("RGBA", GUARD.size, (10, 200, 10, 255))
+        floor, wall, notes = (Image.new("RGBA", GUARD.size) for _ in range(3))
+        floor.paste((90, 60, 30, 255), (0, 46, 48, 48))
+        wall.paste((99, 99, 99, 255), (0, 30, 48, 48))
+        notes.paste((9, 9, 9, 255), (0, 0, 48, 48))
+        layers = [
+            Layer("Background", [meadow], background=True),
+            Layer("Floor", [floor]),
+            Layer("Guard", [GUARD]),
+            Layer("Wall", [wall], opacity=128),
+            Layer("Notes", [notes], visible=False),
+        ]
+        aseprite = Extension("Sprite Animator", layers)
+        aseprite.api.app.layer = aseprite.api.app.sprite.layers[3]
+
+        self.run_command(aseprite, "animate", actions={"idle": 1})
+
+        still, idle = aseprite.sprite.frames
+        self.assertSameImage(still, idle, "The first frame of idle")
+
     def test_a_part_that_the_user_repaints_moves_as_the_new_part(self):
         aseprite = Extension("Sprite Animator", [Layer("Guard", [GUARD])])
         self.assertResult("", aseprite.click("SpriteAnimatorFind"), "Finding the parts failed.")
@@ -163,7 +197,7 @@ class SpriteAnimator(ScriptTestCase):
 
         def animate_first(aseprite):
             aseprite.click("SpriteAnimatorAnimate")
-            aseprite.api.app.layer = aseprite.api.app.sprite.layers[3].layers[1]
+            aseprite.api.app.layer = aseprite.api.app.sprite.layers[2].layers[1]
 
         def widen_the_canvas(aseprite):
             aseprite.api.app.sprite.width = 90_000

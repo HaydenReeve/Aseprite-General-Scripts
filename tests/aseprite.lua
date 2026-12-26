@@ -141,6 +141,11 @@ local holders = setmetatable({}, { __mode = "k" })
 
 function layerMeta.__index(layer, key)
     if key == "parent" then return holders[layer] end
+    if key == "stackIndex" then
+        for i, sibling in ipairs(holders[layer].layers) do
+            if sibling == layer then return i end
+        end
+    end
     return LayerMethods[key]
 end
 
@@ -207,8 +212,12 @@ function SpriteMethods:newGroup()
     return group
 end
 
+-- A script sets a tag's end to a number, and reads back a frame.
 function SpriteMethods:newTag(from, to)
-    local tag = { fromFrame = self.frames[from], toFrame = self.frames[to] }
+    local ends = { fromFrame = self.frames[from], toFrame = self.frames[to] }
+    local tag = setmetatable({}, { __index = ends, __newindex = function(tag, key, value)
+        if ends[key] then ends[key] = self.frames[value] else rawset(tag, key, value) end
+    end })
     table.insert(self.tags, tag)
     return tag
 end
@@ -231,12 +240,28 @@ function SpriteMethods:deleteLayer(layer)
     end
 end
 
-function SpriteMethods:newEmptyFrame()
-    table.insert(self.frames, { frameNumber = #self.frames + 1 })
+-- Adds a frame at the end. As in Aseprite, a tag that ends on the last frame stretches over the new one, and a Background
+-- layer is solid there.
+function SpriteMethods:newEmptyFrame(number)
+    local last = #self.frames
+    assert(number == nil or number == last + 1, "The stand-in adds frames only at the end.")
+    table.insert(self.frames, { frameNumber = last + 1 })
+    for _, tag in ipairs(self.tags) do
+        if tag.toFrame.frameNumber == last then tag.toFrame = last + 1 end
+    end
+    if self.backgroundLayer then
+        local solid = newImage(self.width, self.height)
+        solid:clear(pixelColor.rgba(0, 0, 0))
+        self:newCel(self.backgroundLayer, last + 1, solid, Point(0, 0))
+    end
 end
 
+-- A cel that is already there gives way to the new one.
 function SpriteMethods:newCel(layer, frame, image, position)
-    local cel = { frameNumber = frame, image = image:clone(), position = position }
+    local cel = { frameNumber = frame, image = image:clone(), position = position, opacity = 255, zIndex = 0 }
+    for i, old in ipairs(layer.cels) do
+        if old.frameNumber == frame then table.remove(layer.cels, i) end
+    end
     table.insert(layer.cels, cel)
     return cel
 end
@@ -245,11 +270,15 @@ end
 function SpriteMethods:crop(bounds, ...)
     if type(bounds) == "number" then bounds = Rectangle(bounds, ...) end
     self.width, self.height = bounds.width, bounds.height
-    for _, layer in ipairs(self.layers) do
-        for _, cel in ipairs(layer.cels) do
-            cel.position = Point(cel.position.x - bounds.x, cel.position.y - bounds.y)
+    local function move(layers)
+        for _, layer in ipairs(layers) do
+            for _, cel in ipairs(layer.cels) do
+                cel.position = Point(cel.position.x - bounds.x, cel.position.y - bounds.y)
+            end
+            move(layer.layers or {})
         end
     end
+    move(self.layers)
 end
 
 function SpriteMethods:setPalette(palette) self.palettes = { palette } end
