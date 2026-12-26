@@ -105,22 +105,23 @@ end
 
 -- Returns the first and last columns and rows that aren't clear, as x0, y0, x1, y1, or nil for a clear image.
 function M.bounds(im)
-    local x0, y0, x1, y1 = 1e9, 1e9, -1, -1
-    for y = 0, im.h - 1 do
-        for x = 0, im.w - 1 do
-            local v = im[y * im.w + x + 1]
-            if v and v ~= 0 then
-                x0 = min(x0, x)
-                x1 = max(x1, x)
-                y0 = min(y0, y)
-                y1 = max(y1, y)
+    local w, first, last = im.w, nil, nil
+    local x0, x1 = w, -1
+    for i = 1, w * im.h do
+        if im[i] ~= 0 then
+            local x = (i - 1) % w
+            if x < x0 then
+                x0 = x
             end
+            if x > x1 then
+                x1 = x
+            end
+            first, last = first or i, i
         end
     end
-    if x1 < 0 then
-        return nil
+    if first then
+        return x0, (first - 1) // w, x1, (last - 1) // w
     end
-    return x0, y0, x1, y1
 end
 
 -- The place of pixel i in an image w wide.
@@ -229,40 +230,33 @@ function M.ik(a, b, l1, l2, bend)
     return { a[1] + l1 * math.cos(t), a[2] + l1 * math.sin(t) }
 end
 
--- Doubles an image and keeps its slanted edges sharp, with the EPX method.
-local function epx(im)
-    local w, h = im.w, im.h
-    local o = { w = w * 2, h = h * 2 }
-    local g = M.get
-    for y = 0, h - 1 do
-        for x = 0, w - 1 do
-            local p = im[y * w + x + 1]
-            local a, b, c, d = g(im, x, y - 1), g(im, x + 1, y), g(im, x - 1, y), g(im, x, y + 1)
-            local i = (2 * y) * (2 * w) + 2 * x + 1
-            local j = i + 2 * w
-            o[i] = (c == a and c ~= d and a ~= b) and a or p
-            o[i + 1] = (a == b and a ~= c and b ~= d) and b or p
-            o[j] = (d == c and d ~= b and c ~= a) and c or p
-            o[j + 1] = (b == d and b ~= a and d ~= c) and d or p
-        end
+-- Returns the colour at x, y of the image doubled `times` times. The EPX method keeps slanted edges sharp. When the two
+-- neighbours on a new pixel's own corner match, and differ from the other two, the pixel has their colour.
+local function enlarged(im, times, x, y)
+    if times == 0 then
+        return M.get(im, x, y)
     end
-    return o
+    local u, v = x // 2, y // 2
+    local across, down = x % 2 * 2 - 1, y % 2 * 2 - 1
+    local beside, above = enlarged(im, times - 1, u + across, v), enlarged(im, times - 1, u, v + down)
+    if
+        beside == above
+        and beside ~= enlarged(im, times - 1, u - across, v)
+        and above ~= enlarged(im, times - 1, u, v - down)
+    then
+        return beside
+    end
+    return enlarged(im, times - 1, u, v)
 end
 
 -- Turns an image clockwise by `deg` degrees about `piv`, which lands on `to`, on a W by H canvas. A quarter turn keeps
--- every pixel. Reading from a copy at 8 times the size avoids ragged edges, and `im.big` keeps that copy for later.
+-- every pixel. Reading from the image at 8 times its size avoids ragged edges.
 function M.rotate(im, piv, deg, to, W, H)
     local o = M.new(W, H)
     local x0, y0, x1, y1 = M.bounds(im)
     if not x0 then
         return o
     end
-    if not im.big then
-        local c = M.crop(im, x0 - 1, y0 - 1, x1 - x0 + 3, y1 - y0 + 3)
-        im.bx, im.by = x0 - 1, y0 - 1
-        im.big = epx(epx(epx(c)))
-    end
-    local big = im.big
     local t = math.rad(deg)
     local cs, sn = math.cos(t), math.sin(t)
     local R = 0
@@ -273,10 +267,10 @@ function M.rotate(im, piv, deg, to, W, H)
     for y = max(0, floor(to[2] - R)), min(H - 1, floor(to[2] + R)) do
         for x = max(0, floor(to[1] - R)), min(W - 1, floor(to[1] + R)) do
             local X, Y = x - to[1], y - to[2]
-            local sx, sy = cs * X + sn * Y + piv[1] - im.bx, -sn * X + cs * Y + piv[2] - im.by
-            local ix, iy = floor((sx + 0.5) * 8 + 1e-6), floor((sy + 0.5) * 8 + 1e-6)
-            if ix >= 0 and iy >= 0 and ix < big.w and iy < big.h then
-                o[y * W + x + 1] = big[iy * big.w + ix + 1]
+            local fromX, fromY = cs * X + sn * Y + piv[1], -sn * X + cs * Y + piv[2]
+            if fromX >= x0 - 1 and fromY >= y0 - 1 and fromX <= x1 + 1 and fromY <= y1 + 1 then
+                local ix, iy = floor((fromX + 0.5) * 8 + 1e-6), floor((fromY + 0.5) * 8 + 1e-6)
+                o[y * W + x + 1] = enlarged(im, 3, ix, iy)
             end
         end
     end

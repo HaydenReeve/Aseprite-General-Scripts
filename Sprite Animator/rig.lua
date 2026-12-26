@@ -1054,10 +1054,11 @@ end
 local function stack(R, L, withEffects)
     local image, owner = px.new(R.W, R.H), {}
     for _, part in ipairs(M.order) do
-        if L[part] and (withEffects or part ~= M.EFFECTS) then
+        local layer = L[part]
+        if layer and (withEffects or part ~= M.EFFECTS) then
             for i = 1, R.W * R.H do
-                if L[part][i] ~= 0 then
-                    image[i], owner[i] = L[part][i], part
+                if layer[i] ~= 0 then
+                    image[i], owner[i] = layer[i], part
                 end
             end
         end
@@ -1180,7 +1181,7 @@ local function topple(R, L, p)
     local lowest = -1
     for part, layer in pairs(L) do
         if part ~= WEAPON then
-            L[part] = px.rotate(px.copy(layer), pivot, -p.spin, pivot, R.W, R.H)
+            L[part] = px.rotate(layer, pivot, -p.spin, pivot, R.W, R.H)
             if BODY[part] then
                 lowest = max(lowest, lowestRow(L[part]))
             end

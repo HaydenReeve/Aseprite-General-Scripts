@@ -21,6 +21,9 @@ local PARTS_LAYER = "Parts (repaint me)"
 local RESULT_GROUP = "Animation"
 local NOTE_NAME = "sprite-animator"
 
+-- The longest side of a sprite, and of a square canvas. At these sizes, a step takes about 15 seconds or 1 GB of memory.
+local MAX_ART, MAX_CANVAS = 200, 2048
+
 -- Each joint that the user can move, with the name of its slice.
 local JOINTS = {
     { key = "shoulder", slice = "joint: weapon shoulder" },
@@ -243,6 +246,25 @@ local function stackLayers(sprite, layers, frame, isInside)
     return im, owner, covered
 end
 
+-- Returns a message when the canvas or the art is too big to work on.
+local function sizeProblem(sprite, art)
+    if sprite.width * sprite.height > MAX_CANVAS * MAX_CANVAS then
+        return ("This canvas is %d x %d pixels, and the limit is %d x %d. Copy your sprite to a smaller file."):format(
+            sprite.width,
+            sprite.height,
+            MAX_CANVAS,
+            MAX_CANVAS
+        )
+    elseif art and math.max(art.w, art.h) - 2 > MAX_ART then
+        return ("This sprite is %d x %d pixels, and the limit is %d x %d. Select one sprite, or shrink enlarged art."):format(
+            art.w - 2,
+            art.h - 2,
+            MAX_ART,
+            MAX_ART
+        )
+    end
+end
+
 -- Crops to the art and a one-pixel margin, so a sprite on a big sheet stays fast. Returns the crop and its place.
 local function trim(im)
     local x0, y0, x1, y1 = px.bounds(im)
@@ -410,6 +432,10 @@ function SpriteAnimator.find(sprite, options)
     if sprite.colorMode == ColorMode.GRAY then
         return nil, "Change the sprite to RGB or Indexed first (Sprite > Color Mode)."
     end
+    local problem = sizeProblem(sprite)
+    if problem then
+        return nil, problem
+    end
     local layer, old, result = app.layer, partsLayer(sprite), resultGroup(sprite)
     if old and (layer == old or not layer) then
         local first = (readNote(old).layers or ""):match("[^|]+")
@@ -440,6 +466,10 @@ function SpriteAnimator.find(sprite, options)
     local art, x0, y0 = trim(im)
     if not art then
         return nil, "That layer is empty on this frame."
+    end
+    problem = sizeProblem(sprite, art)
+    if problem then
+        return nil, problem
     end
     local found, problem = finder.find(art, options)
     if not found then
@@ -636,7 +666,7 @@ local function addResultLayers(sprite, frames)
     for _, part in ipairs(bottomToTop) do
         local isDrawn = false
         for _, frame in ipairs(frames) do
-            isDrawn = isDrawn or (frame.layers[part] and px.bounds(frame.layers[part]) ~= nil)
+            isDrawn = isDrawn or frame.layers[part] ~= nil
         end
         if isDrawn then
             local layer = sprite:newLayer()
@@ -696,6 +726,10 @@ function SpriteAnimator.animate(sprite, options)
     if not art then
         return nil, "Nothing to animate."
     end
+    local problem = sizeProblem(sprite, art)
+    if problem then
+        return nil, problem
+    end
 
     local dir = ({ left = -1, right = 1 })[options.facing] or tonumber(note.dir) or 1
     local weapon = options.weapon
@@ -739,12 +773,9 @@ function SpriteAnimator.animate(sprite, options)
             local at = first + number - 1
             sprite.frames[at].duration = drawn.ms / 1000
             for part, layer in pairs(rows) do
-                local image, place = nil, nil
-                if drawn.layers[part] then
-                    image, place = toImage(sprite, drawn.layers[part])
-                end
+                local image = drawn.layers[part]
                 if image then
-                    sprite:newCel(layer, at, image, Point(place.x + sheetX, place.y + sheetY))
+                    sprite:newCel(layer, at, toImage(sprite, image), Point(image.x + sheetX, image.y + sheetY))
                 end
             end
         end

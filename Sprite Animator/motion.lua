@@ -472,10 +472,24 @@ function M.fall(R, count)
     }, count)
 end
 
+-- Crops each layer to its art, and notes its place as `x` and `y`. Whole canvases for every frame would fill the memory.
+local function trimLayers(layers)
+    local trimmed = {}
+    for part, image in pairs(layers) do
+        local x0, y0, x1, y1 = px.bounds(image)
+        if x0 then
+            trimmed[part] = px.crop(image, x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+            trimmed[part].x, trimmed[part].y = x0, y0
+        end
+    end
+    return trimmed
+end
+
 -- Draws every action. `options.actions` gives the number of frames for each one, where 0 or nil skips it, and
 -- `options.speed` is 1 for the normal speed. `options.dir` is -1 for a sprite that faces left.
 -- Returns {tags =, w =, h =, originX =, originY =}. The canvas fits every frame, and the still's own canvas starts at
--- the origin. Each tag has a name and its frames, and each frame has `ms` and `layers`, an image for each part.
+-- the origin. Each tag has a name and its frames. Each frame has `ms` and `layers`, an image for each part that shows,
+-- cropped to its art, with its place as `x` and `y`.
 function M.make(R, options)
     local counts, speed = options.actions or M.defaults, options.speed or 1
     local tags, frames = {}, {}
@@ -484,7 +498,7 @@ function M.make(R, options)
         if count > 0 then
             local tag = { name = action, frames = {} }
             for n, pose in ipairs(M[action](R, count)) do
-                tag.frames[n] = { layers = rig.frame(R, pose), ms = max(20, round(pose.ms / speed)) }
+                tag.frames[n] = { layers = trimLayers(rig.frame(R, pose)), ms = max(20, round(pose.ms / speed)) }
                 frames[#frames + 1] = tag.frames[n]
             end
             tags[#tags + 1] = tag
@@ -496,16 +510,17 @@ function M.make(R, options)
     local x0, y0, x1, y1 = stillX, stillY, lastX, lastY
     for _, frame in ipairs(frames) do
         for _, image in pairs(frame.layers) do
-            local left, top, right, bottom = px.bounds(image)
-            if left then
-                x0, y0, x1, y1 = min(x0, left), min(y0, top), max(x1, right), max(y1, bottom)
-            end
+            x0, y0 = min(x0, image.x), min(y0, image.y)
+            x1, y1 = max(x1, image.x + image.w - 1), max(y1, image.y + image.h - 1)
         end
     end
     local w, h = x1 - x0 + 1, y1 - y0 + 1
     for _, frame in ipairs(frames) do
         for part, image in pairs(frame.layers) do
-            frame.layers[part] = px.mirrorTo(options.dir, px.crop(image, x0, y0, w, h))
+            local mirrored = px.mirrorTo(options.dir, image)
+            mirrored.x = options.dir < 0 and x1 - image.x - image.w + 1 or image.x - x0
+            mirrored.y = image.y - y0
+            frame.layers[part] = mirrored
         end
     end
     local originX = options.dir < 0 and x1 - lastX or stillX - x0

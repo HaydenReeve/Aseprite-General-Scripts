@@ -165,14 +165,29 @@ class SpriteAnimator(ScriptTestCase):
             aseprite.click("SpriteAnimatorAnimate")
             aseprite.api.app.layer = aseprite.api.app.sprite.layers[3].layers[1]
 
+        def widen_the_canvas(aseprite):
+            aseprite.api.app.sprite.width = 90_000
+
         def leave(aseprite):
             pass
 
-        empty = Image.new("RGBA", (16, 16))
+        empty, huge = Image.new("RGBA", (16, 16)), Image.new("RGBA", (201, 9), (9, 9, 9, 255))
         cases = [
             ("an empty layer", empty, leave, "That layer is empty on this frame."),
             ("a hidden layer", GUARD, hide, "That layer is hidden. Show it, then try again."),
             ("greyscale", GUARD, turn_grey, "Change the sprite to RGB or Indexed first (Sprite > Color Mode)."),
+            (
+                "a huge canvas",
+                GUARD,
+                widen_the_canvas,
+                "This canvas is 90000 x 48 pixels, and the limit is 2048 x 2048. Copy your sprite to a smaller file.",
+            ),
+            (
+                "a huge sprite",
+                huge,
+                leave,
+                "This sprite is 201 x 9 pixels, and the limit is 200 x 200. Select one sprite, or shrink enlarged art.",
+            ),
             (
                 "its own animation",
                 GUARD,
