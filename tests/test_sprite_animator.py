@@ -40,6 +40,11 @@ def length(places):
     return max(dist(a, b) for a, b in combinations(places, 2))
 
 
+def in_red(image):
+    red = Image.new("RGBA", image.size, (200, 30, 30, 255))
+    return Image.composite(red, Image.new("RGBA", image.size), image.getchannel("A"))
+
+
 class SpriteAnimator(ScriptTestCase):
     def animate(self, art=GUARD, **options):
         aseprite = Extension("Sprite Animator", [Layer("Guard", [art])])
@@ -170,6 +175,45 @@ class SpriteAnimator(ScriptTestCase):
         still, idle = aseprite.sprite.frames
         self.assertSameImage(still, idle, "The first frame of idle")
 
+    def test_only_the_drawing_that_the_user_clicked_is_animated(self):
+        neighbour = in_red(GUARD)
+        cases = [
+            ("its layer has the same name as one in another group", "Layer 1", "Layer 1"),
+            ("names that only start with a weapon's name", "Swordsman", "Bowman"),
+        ]
+        for name, clicked, other in cases:
+            with self.subTest(name):
+                layers = [Layer(other, [neighbour]), Layer(clicked, [GUARD])]
+                aseprite = Extension("Sprite Animator", layers)
+                sprite = aseprite.api.app.sprite
+                if clicked == other:
+                    for group_name, layer in zip(("Red", "Guard"), list(sprite.layers.values())):
+                        group = sprite.newGroup(sprite)
+                        group.name, layer.parent = group_name, group
+
+                self.run_command(aseprite, "animate", actions={"idle": 1})
+
+                drawn = [layer.images[1] for layer in aseprite.sprite.layers if layer.name.startswith("Animation/")]
+                self.assertGreater(len(drawn), 4, "It doesn't find the parts.")
+                colours = {pixel for image in drawn for pixel in image.get_flattened_data() if pixel[3]}
+                self.assertNotIn((200, 30, 30, 255), colours, "It animates the other drawing.")
+
+    def test_a_selection_keeps_its_shape_and_its_place_on_the_sheet(self):
+        grass = Image.new("RGBA", GUARD.size)
+        grass.paste((0, 250, 0, 255), (0, 36, 48, 48))
+        aseprite = Extension("Sprite Animator", [Layer("Sheet", [Image.alpha_composite(grass, GUARD)])])
+        sprite = aseprite.api.app.sprite
+        sprite.selection = aseprite.api.Selection()
+        for x, y in pixels(GUARD):
+            sprite.selection.add(sprite.selection, aseprite.api.Rectangle(x, y, 1, 1))
+
+        # The first swing makes the canvas grow, and the second run starts from the grown canvas.
+        for run in ("first", "second"):
+            result = self.run_command(aseprite, "animate", actions={"idle": 1, "attack": 8})
+            frame = aseprite.sprite.frames[result.first - 1]
+            self.assertResult(len(pixels(GUARD)), len(pixels(frame)), f"The {run} run cuts the figure wrongly.")
+            self.assertNotIn((0, 250, 0, 255), frame.get_flattened_data(), f"The {run} run takes the grass along.")
+
     def test_a_part_that_the_user_repaints_moves_as_the_new_part(self):
         aseprite = Extension("Sprite Animator", [Layer("Guard", [GUARD])])
         self.assertResult("", aseprite.click("SpriteAnimatorFind"), "Finding the parts failed.")
@@ -199,8 +243,20 @@ class SpriteAnimator(ScriptTestCase):
             aseprite.click("SpriteAnimatorAnimate")
             aseprite.api.app.layer = aseprite.api.app.sprite.layers[2].layers[1]
 
+        def fill_the_palette(aseprite):
+            aseprite.api.app.sprite.colorMode = aseprite.api.ColorMode.INDEXED
+
         def widen_the_canvas(aseprite):
             aseprite.api.app.sprite.width = 90_000
+
+        def use_the_background(aseprite):
+            aseprite.api.app.layer.isBackground = True
+
+        def add_a_twin(aseprite):
+            sprite = aseprite.api.app.sprite
+            twin = sprite.newLayer(sprite)
+            twin.name = "Guard"
+            sprite.newCel(sprite, twin, 1, sprite.layers[1].cels[1].image, aseprite.api.Point(0, 0))
 
         def leave(aseprite):
             pass
@@ -210,6 +266,12 @@ class SpriteAnimator(ScriptTestCase):
             ("an empty layer", empty, leave, "That layer is empty on this frame."),
             ("a hidden layer", GUARD, hide, "That layer is hidden. Show it, then try again."),
             ("greyscale", GUARD, turn_grey, "Change the sprite to RGB or Indexed first (Sprite > Color Mode)."),
+            (
+                "a full palette",
+                GUARD,
+                fill_the_palette,
+                "The palette has no room for the parts' colours. Change the sprite to RGB first (Sprite > Color Mode).",
+            ),
             (
                 "a huge canvas",
                 GUARD,
@@ -221,6 +283,18 @@ class SpriteAnimator(ScriptTestCase):
                 huge,
                 leave,
                 "This sprite is 201 x 9 pixels, and the limit is 200 x 200. Select one sprite, or shrink enlarged art.",
+            ),
+            (
+                "only a Background",
+                GUARD,
+                use_the_background,
+                "Your sprite is on the Background layer. Use Layer > Convert To > Layer, then erase what's behind it.",
+            ),
+            (
+                "two layers with one name",
+                GUARD,
+                add_a_twin,
+                'Two layers are both named "Guard". Rename one, then run Find parts again.',
             ),
             (
                 "its own animation",

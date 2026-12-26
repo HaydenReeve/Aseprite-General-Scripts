@@ -26,7 +26,6 @@ end
 function ImageSpec(spec) return spec end
 function Point(x, y) return { x = x, y = y } end
 function Rectangle(x, y, width, height) return { x = x, y = y, width = width, height = height } end
-function Selection() return {} end
 function Dialog() error("The stand-in runs headless, so it has no dialogs.") end
 
 local pixelColor = {
@@ -36,6 +35,23 @@ local pixelColor = {
     rgbaB = function(pixel) return pixel >> 16 & 255 end,
     rgbaA = function(pixel) return pixel >> 24 & 255 end,
 }
+
+-- `Selection()` is empty, and `Selection(rectangle)` has one box, or `selection:add(rectangle)` adds one.
+Selection = constructor(function(box)
+    local places, selection = {}, { isEmpty = true, bounds = Rectangle(0, 0, 0, 0) }
+    local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+    function selection:add(added)
+        for y = added.y, added.y + added.height - 1 do
+            for x = added.x, added.x + added.width - 1 do places[x .. "," .. y] = true end
+        end
+        left, top = math.min(left, added.x), math.min(top, added.y)
+        right, bottom = math.max(right, added.x + added.width), math.max(bottom, added.y + added.height)
+        self.isEmpty, self.bounds = false, Rectangle(left, top, right - left, bottom - top)
+    end
+    function selection:contains(point) return places[point.x .. "," .. point.y] ~= nil end
+    if box then selection:add(box) end
+    return selection
+end)
 
 -- Images: `pixels[y * width + x]` is one packed RGBA pixel, and nil means transparent.
 

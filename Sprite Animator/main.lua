@@ -160,21 +160,25 @@ local PART_WORDS = {
     { part = parts.CAPE, "cape", "cloak" },
     { part = parts.TAIL, "tail" },
     { part = parts.ITEM, "shield", "item", "quiver", "book" },
-    { part = parts.HEAD, "head", "face", "hair", "helm", "hat", "hood" },
-    { part = parts.TORSO, "torso", "body", "chest", "armour", "armor", "cloth", "robe" },
+    { part = parts.HEAD, "head", "face", "hair", "helm", "helmet", "hat", "hood" },
+    { part = parts.TORSO, "torso", "body", "chest", "armour", "armor", "cloth", "clothes", "clothing", "robe" },
 }
 
--- Returns the part that a layer's name stands for, or "arms" or "legs" for a layer that holds both.
+-- Returns the part that a layer's name stands for, or "arms" or "legs" for a layer that holds both. Only whole words
+-- count, or their plurals, so `Swordsman` isn't a sword. `FrontLeg` and `front_leg` are two words each.
 local function partNamed(name)
-    name = name:lower()
-    if name:find("arms") or name:find("^arm$") then
+    name = name:gsub("(%l)(%u)", "%1 %2"):gsub("%A+", " "):lower()
+    local function has(word)
+        return name:find("%f[%a]" .. word .. "%f[%A]")
+    end
+    if has("arms") or name:find("^arm$") then
         return "arms"
-    elseif name:find("legs") or name:find("^leg$") then
+    elseif has("legs") or name:find("^leg$") then
         return "legs"
     end
     for _, entry in ipairs(PART_WORDS) do
         for _, word in ipairs(entry) do
-            if name:find("%f[%a]" .. word) then
+            if has(word .. "s?") then
                 return entry.part
             end
         end
@@ -320,9 +324,80 @@ local function readNote(layer)
     return values
 end
 
--- A layer's name as the note stores it, without the two characters that the note uses.
-local function notedName(layer)
-    return (layer.name:gsub("[;|]", "_"))
+-- A layer's name with the groups that it's in, as the note stores it: `Knight/Body`. The characters that the note uses
+-- become `_`.
+local function notedPath(sprite, layer)
+    local path = layer.name:gsub("[;|/]", "_")
+    if layer.parent == sprite then
+        return path
+    end
+    return notedPath(sprite, layer.parent) .. "/" .. path
+end
+
+-- Finds the drawing again by the layer paths in the note, bottom to top. Returns nil and a message when a path fits more
+-- layers than the note has.
+local function notedLayers(sprite, note)
+    local layers, wanted = {}, {}
+    for path in (note.layers or ""):gmatch("[^|]+") do
+        wanted[path] = (wanted[path] or 0) + 1
+    end
+    for _, layer in ipairs(visibleImages(sprite.layers)) do
+        local path = notedPath(sprite, layer)
+        if wanted[path] and layer:cel(tonumber(note.frame) or 1) then
+            if wanted[path] == 0 then
+                return nil, ('Two layers are both named "%s". Rename one, then run Find parts again.'):format(path)
+            end
+            wanted[path] = wanted[path] - 1
+            layers[#layers + 1] = layer
+        end
+    end
+    return layers
+end
+
+-- Lists the selected area as boxes of {x, y, width, height}. A selection from the lasso or the wand can need many.
+local function selectionBoxes(selection)
+    local area, boxes, above = selection.bounds, {}, {}
+    for y = area.y, area.y + area.height - 1 do
+        local row, x, right = {}, area.x, area.x + area.width
+        while x < right do
+            local start = x
+            while x < right and selection:contains(Point(x, y)) do
+                x = x + 1
+            end
+            if x > start then
+                -- A run right under one of the same width makes that box taller.
+                local key = start .. "," .. x
+                local box = above[key]
+                if box then
+                    box[4] = box[4] + 1
+                else
+                    box = { start, y, x - start, 1 }
+                    boxes[#boxes + 1] = box
+                end
+                row[key] = box
+            end
+            x = x + 1
+        end
+        above = row
+    end
+    return boxes
+end
+
+-- Writes boxes for the note, moved by dx, dy. `readBoxes` does the reverse.
+local function writeBoxes(boxes, dx, dy)
+    local written = {}
+    for i, box in ipairs(boxes) do
+        written[i] = table.concat({ box[1] + dx, box[2] + dy, box[3], box[4] }, ",")
+    end
+    return table.concat(written, " ")
+end
+
+local function readBoxes(text)
+    local boxes = {}
+    for x, y, width, height in (text or ""):gmatch("(-?%d+),(-?%d+),(%d+),(%d+)") do
+        boxes[#boxes + 1] = { tonumber(x), tonumber(y), tonumber(width), tonumber(height) }
+    end
+    return boxes
 end
 
 local function partColor(part)
@@ -341,6 +416,12 @@ local function deleteJoints(sprite)
             end
         end
     end
+end
+
+-- The size of the palette without the key colours that `addKeyColors` put after the sprite's own.
+local function ownPaletteSize(sprite, overlay)
+    local size, before = #sprite.palettes[1], overlay and tonumber(readNote(overlay).pal)
+    return before and size == before + #parts.info and before or size
 end
 
 -- Finding the parts
@@ -371,14 +452,13 @@ local function labelFromNames(found, layers, owner)
 end
 
 -- Adds the key colours to an indexed sprite's palette until the user animates. The parts layer needs them there.
-local function addKeyColors(sprite)
-    local size, count = #sprite.palettes[1], #parts.info
-    if sprite.colorMode ~= ColorMode.INDEXED or size + count > 256 then
+local function addKeyColors(sprite, size)
+    if sprite.colorMode ~= ColorMode.INDEXED then
         return
     end
     local palette = Palette(sprite.palettes[1])
-    palette:resize(size + count)
-    for part = 1, count do
+    palette:resize(size + #parts.info)
+    for part = 1, #parts.info do
         palette:setColor(size + part - 1, partColor(part))
     end
     sprite:setPalette(palette)
@@ -439,13 +519,17 @@ function SpriteAnimator.find(sprite, options)
         return nil, problem
     end
     local layer, old, result = app.layer, partsLayer(sprite), resultGroup(sprite)
+    local paletteSize = ownPaletteSize(sprite, old)
+    if sprite.colorMode == ColorMode.INDEXED and paletteSize + #parts.info > 256 then
+        return nil,
+            "The palette has no room for the parts' colours. Change the sprite to RGB first (Sprite > Color Mode)."
+    end
     if old and (layer == old or not layer) then
-        local first = (readNote(old).layers or ""):match("[^|]+")
-        for _, candidate in ipairs(visibleImages(sprite.layers)) do
-            if notedName(candidate) == first then
-                layer = candidate
-            end
+        local noted, mismatch = notedLayers(sprite, readNote(old))
+        if not noted then
+            return nil, mismatch
         end
+        layer = noted[1] or layer
     end
     if layer and layer ~= old and result and (layer == result or layer.parent == result) then
         return nil, "That is the animation. Click the layer you drew on, then try again."
@@ -455,7 +539,10 @@ function SpriteAnimator.find(sprite, options)
     end
     local layers, isNamed = sourceLayers(sprite, layer)
     if not layers then
-        return nil, "Click the layer that holds your sprite, then try again."
+        return nil,
+            sprite.backgroundLayer
+                    and "Your sprite is on the Background layer. Use Layer > Convert To > Layer, then erase what's behind it."
+                or "Click the layer that holds your sprite, then try again."
     end
 
     local selection = sprite.selection
@@ -473,7 +560,17 @@ function SpriteAnimator.find(sprite, options)
     if problem then
         return nil, problem
     end
-    local found, problem = finder.find(art, options)
+    local note, paths = { frame = frame, pal = paletteSize }, {}
+    for i, source in ipairs(layers) do
+        paths[i] = notedPath(sprite, source)
+    end
+    note.layers = table.concat(paths, "|")
+    local matches, mismatch = notedLayers(sprite, note)
+    if not matches then
+        return nil, mismatch
+    end
+    local found
+    found, problem = finder.find(art, options)
     if not found then
         return nil, problem
     end
@@ -481,32 +578,17 @@ function SpriteAnimator.find(sprite, options)
         labelFromNames(found, layers, cropTable(owner, im.w, x0, y0, art))
     end
     local joints = rig.joints(found.figure, px.mirrorTo(found.dir, found.labels), found.type)
+    note.weapon, note.body, note.type, note.dir = found.kind, found.type, found.type, found.dir
+    note.sel = selection and writeBoxes(selectionBoxes(selection), 0, 0) or ""
 
     app.transaction("Find parts", function()
         if old then
             sprite:deleteLayer(old)
         end
         deleteJoints(sprite)
-        local paletteSize, names, area = #sprite.palettes[1], {}, ""
-        for _, source in ipairs(layers) do
-            names[#names + 1] = notedName(source)
-        end
-        if selection then
-            local bounds = selection.bounds
-            area = table.concat({ bounds.x, bounds.y, bounds.width, bounds.height }, ",")
-        end
-        addKeyColors(sprite)
+        addKeyColors(sprite, paletteSize)
         local overlay = addPartsLayer(sprite, frame, found.labels, x0, y0)
-        overlay.data = writeNote({
-            weapon = found.kind,
-            body = found.type,
-            dir = found.dir,
-            frame = frame,
-            type = found.type,
-            layers = table.concat(names, "|"),
-            pal = paletteSize,
-            sel = area,
-        })
+        overlay.data = writeNote(note)
         if found.type ~= "beast" then
             addJoints(sprite, joints, found.dir, art.w, x0, y0)
         end
@@ -517,21 +599,6 @@ function SpriteAnimator.find(sprite, options)
 end
 
 -- Animating
-
--- Finds the drawing again by the layer names in the note, in the note's order.
-local function notedLayers(sprite, note, frame)
-    local layers, used = {}, {}
-    for name in (note.layers or ""):gmatch("[^|]+") do
-        for _, layer in ipairs(visibleImages(sprite.layers)) do
-            if layer.name ~= PARTS_LAYER and not used[layer] and notedName(layer) == name and layer:cel(frame) then
-                layers[#layers + 1] = layer
-                used[layer] = true
-                break
-            end
-        end
-    end
-    return layers
-end
 
 -- Clears each separate piece of art that the parts layer doesn't touch, such as a neighbour on the same sheet.
 local function clearNeighbours(im, painted)
@@ -636,8 +703,9 @@ local function hiddenPixels(layers, covered, dir, w)
 end
 
 -- Hides the parts layer. In an indexed sprite, it deletes the layer instead, and takes the key colours back out.
-local function putPartsAway(sprite, overlay, paletteSize)
-    if sprite.colorMode == ColorMode.INDEXED and #sprite.palettes[1] == (paletteSize or 0) + #parts.info then
+local function putPartsAway(sprite, overlay)
+    local paletteSize = ownPaletteSize(sprite, overlay)
+    if sprite.colorMode == ColorMode.INDEXED and paletteSize < #sprite.palettes[1] then
         sprite:deleteLayer(overlay)
         local palette = Palette(sprite.palettes[1])
         palette:resize(paletteSize)
@@ -750,20 +818,25 @@ function SpriteAnimator.animate(sprite, options)
     if not overlay:cel(frame) then
         return nil, "The Parts layer is empty. Run Find parts again."
     end
-    local layers = notedLayers(sprite, note, frame)
-    if #layers == 0 then
+    local layers, problem = notedLayers(sprite, note)
+    if not layers then
+        return nil, problem
+    elseif #layers == 0 then
         return nil, "The layer with your drawing is hidden or was renamed. Run Find parts again."
     end
 
     -- The selection that was there for Find parts counts, whatever is selected by now.
-    local painted = layerPixels(sprite, overlay, frame)
-    local left, top, width, height = (note.sel or ""):match("^(-?%d+),(-?%d+),(%d+),(%d+)$")
-    local selected = left and Rectangle(tonumber(left), tonumber(top), tonumber(width), tonumber(height))
+    local painted, boxes = layerPixels(sprite, overlay, frame), readBoxes(note.sel)
+    local selected = #boxes > 0 and px.new(sprite.width, sprite.height)
+    for _, box in ipairs(boxes) do
+        for y = box[2], box[2] + box[4] - 1 do
+            for x = box[1], box[1] + box[3] - 1 do
+                px.set(selected, x, y, 1)
+            end
+        end
+    end
     local im, _, covered = stackLayers(sprite, layers, frame, selected and function(x, y)
-        return x >= selected.x
-            and y >= selected.y
-            and x < selected.x + selected.width
-            and y < selected.y + selected.height
+        return px.get(selected, x, y) ~= 0
     end)
     if selected then
         clearNeighbours(im, painted)
@@ -772,7 +845,7 @@ function SpriteAnimator.animate(sprite, options)
     if not art then
         return nil, "Nothing to animate."
     end
-    local problem = sizeProblem(sprite, art)
+    problem = sizeProblem(sprite, art)
     if problem then
         return nil, problem
     end
@@ -805,9 +878,11 @@ function SpriteAnimator.animate(sprite, options)
             if growLeft > 0 or growTop > 0 or right > sprite.width or bottom > sprite.height then
                 sprite:crop(-growLeft, -growTop, right + growLeft, bottom + growTop)
                 sheetX, sheetY = sheetX + growLeft, sheetY + growTop
+                note.sel = writeBoxes(boxes, growLeft, growTop)
+                overlay.data = writeNote(note)
             end
         end
-        putPartsAway(sprite, overlay, tonumber(note.pal))
+        putPartsAway(sprite, overlay)
         first = addFrames(sprite, #frames, otherLayers(sprite, layers), frame)
         -- Tags go in before layers, because Aseprite's open timeline makes room for tag names only when its rows
         -- change.
