@@ -239,6 +239,11 @@ class SpriteAnimator(ScriptTestCase):
                     size + colours_left, len(aseprite.sprite.palette), "The palette has the wrong number of colours."
                 )
 
+    def test_a_translucent_drawing_stays_translucent(self):
+        aseprite = Extension("Sprite Animator", [Layer("Guard", [GUARD], opacity=128)])
+        self.run_command(aseprite, "animate", actions={"idle": 1}, grow=False)
+        self.assertSameImage(*aseprite.sprite.frames, "The first frame of idle")
+
     def test_only_the_drawing_that_the_user_clicked_is_animated(self):
         neighbour = in_red(GUARD)
         cases = [
@@ -321,6 +326,11 @@ class SpriteAnimator(ScriptTestCase):
             make_indexed(aseprite)
             aseprite.api.app.sprite.palettes[2] = aseprite.api.Palette(16)
 
+        def name_a_group_animation(aseprite):
+            sprite = aseprite.api.app.sprite
+            group = sprite.newGroup(sprite)
+            group.name, sprite.layers[1].parent = "Animation", group
+
         def widen_the_canvas(aseprite):
             aseprite.api.app.sprite.width = 90_000
 
@@ -338,6 +348,10 @@ class SpriteAnimator(ScriptTestCase):
 
         past = (
             "The sprite uses colour numbers past the end of its palette. Change it to RGB first (Sprite > Color Mode)."
+        )
+        in_result = (
+            'That layer is in the "Animation" group, which is for the finished frames. Click the layer you drew on. '
+            "If this is it, rename the group."
         )
         empty, huge = Image.new("RGBA", (16, 16)), Image.new("RGBA", (201, 9), (9, 9, 9, 255))
         cases = [
@@ -382,12 +396,8 @@ class SpriteAnimator(ScriptTestCase):
                 add_a_twin,
                 'Two layers are both named "Guard". Rename one, then run Find parts again.',
             ),
-            (
-                "its own animation",
-                GUARD,
-                animate_first,
-                "That is the animation. Click the layer you drew on, then try again.",
-            ),
+            ("its own animation", GUARD, animate_first, in_result),
+            ("the user's own Animation group", GUARD, name_a_group_animation, in_result),
         ]
         for name, art, prepare, message in cases:
             with self.subTest(name):

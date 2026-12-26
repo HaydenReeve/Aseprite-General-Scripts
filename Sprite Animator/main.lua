@@ -21,7 +21,8 @@ local PARTS_LAYER = "Parts (repaint me)"
 local RESULT_GROUP = "Animation"
 local NOTE_NAME = "sprite-animator"
 
--- The longest side of a sprite, and of a square canvas. At these sizes, a step takes about 15 seconds or 1 GB of memory.
+-- The longest side of a sprite, and of a square canvas. At these sizes, a step can take about 15 seconds and 1 GB of
+-- memory, and more for each other visible layer.
 local MAX_ART, MAX_CANVAS = 200, 2048
 
 -- Each joint that the user can move, with the name of its slice.
@@ -577,7 +578,9 @@ function SpriteAnimator.find(sprite, options)
         layer = noted[1] or layer
     end
     if layer and layer ~= old and result and (layer == result or layer.parent == result) then
-        return nil, "That is the animation. Click the layer you drew on, then try again."
+        return nil,
+            'That layer is in the "Animation" group, which is for the finished frames. Click the layer you drew on. '
+                .. "If this is it, rename the group."
     end
     if layer and layer.isImage and layer ~= old and not layer.isVisible then
         return nil, "That layer is hidden. Show it, then try again."
@@ -817,7 +820,7 @@ end
 
 -- Adds the result group right above the drawing, with one layer for each part that any frame draws. Returns the layers by
 -- part.
-local function addResultLayers(sprite, frames, drawing)
+local function addResultLayers(sprite, frames, drawing, opacity)
     while drawing.parent ~= sprite do
         drawing = drawing.parent
     end
@@ -833,6 +836,7 @@ local function addResultLayers(sprite, frames, drawing)
         if isDrawn then
             local layer = sprite:newLayer()
             layer.name = rig.names[part]
+            layer.opacity = opacity
             layer.parent = group
             layer.stackIndex = #group.layers
             if parts.info[part] then
@@ -937,7 +941,7 @@ function SpriteAnimator.animate(sprite, options)
         -- Tags go in before layers, because Aseprite's open timeline makes room for tag names only when its rows
         -- change.
         addTags(sprite, sheet.tags, first)
-        local rows = addResultLayers(sprite, frames, layers[#layers])
+        local rows = addResultLayers(sprite, frames, layers[#layers], #layers == 1 and layers[1].opacity or 255)
         for number, drawn in ipairs(frames) do
             local at = first + number - 1
             sprite.frames[at].duration = drawn.ms / 1000
