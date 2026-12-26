@@ -76,7 +76,9 @@ local function encoder(sprite)
         for i = #palette - 1, 0, -1 do
             if i ~= sprite.transparentColor then
                 local color = palette:getColor(i)
-                indexes[px.pack(color.red, color.green, color.blue)] = i
+                if color.alpha > 127 then
+                    indexes[px.pack(color.red, color.green, color.blue)] = i
+                end
             end
         end
         return function(packed)
@@ -418,10 +420,44 @@ local function deleteJoints(sprite)
     end
 end
 
--- The size of the palette without the key colours that `addKeyColors` put after the sprite's own.
+-- The size of the palette without the key colours that `addKeyColors` put after the sprite's own. Once the user sorts or
+-- changes the palette, so that it doesn't end with those colours in order, each colour in it counts as the sprite's own.
 local function ownPaletteSize(sprite, overlay)
-    local size, before = #sprite.palettes[1], overlay and tonumber(readNote(overlay).pal)
-    return before and size == before + #parts.info and before or size
+    local palette, before = sprite.palettes[1], overlay and tonumber(readNote(overlay).pal)
+    if not before or #palette ~= before + #parts.info then
+        return #palette
+    end
+    for part = 1, #parts.info do
+        local color = palette:getColor(before + part - 1)
+        if px.pack(color.red, color.green, color.blue, color.alpha) ~= partKey(part) then
+            return #palette
+        end
+    end
+    return before
+end
+
+-- Returns whether any layer but the parts layer has a pixel whose palette index is `size` or more. A tilemap's pixels
+-- are in its tileset.
+local function usesColorsPast(sprite, size, overlay)
+    local images = {}
+    for _, cel in ipairs(sprite.cels) do
+        if cel.layer ~= overlay and not cel.layer.isTilemap then
+            images[#images + 1] = cel.image
+        end
+    end
+    for _, tileset in ipairs(sprite.tilesets) do
+        for i = 0, #tileset - 1 do
+            images[#images + 1] = tileset:getTile(i)
+        end
+    end
+    for _, image in ipairs(images) do
+        for pixel in image:pixels() do
+            if pixel() >= size then
+                return true
+            end
+        end
+    end
+    return false
 end
 
 -- Finding the parts
@@ -513,6 +549,8 @@ function SpriteAnimator.find(sprite, options)
     local frame = app.frame and app.frame.frameNumber or 1
     if sprite.colorMode == ColorMode.GRAY then
         return nil, "Change the sprite to RGB or Indexed first (Sprite > Color Mode)."
+    elseif sprite.colorMode == ColorMode.INDEXED and #sprite.palettes > 1 then
+        return nil, "The palette changes between frames. Change the sprite to RGB first (Sprite > Color Mode)."
     end
     local problem = sizeProblem(sprite)
     if problem then
@@ -523,6 +561,13 @@ function SpriteAnimator.find(sprite, options)
     if sprite.colorMode == ColorMode.INDEXED and paletteSize + #parts.info > 256 then
         return nil,
             "The palette has no room for the parts' colours. Change the sprite to RGB first (Sprite > Color Mode)."
+    end
+    if
+        sprite.colorMode == ColorMode.INDEXED
+        and (sprite.transparentColor >= paletteSize or usesColorsPast(sprite, #sprite.palettes[1], old))
+    then
+        return nil,
+            "The sprite uses colour numbers past the end of its palette. Change it to RGB first (Sprite > Color Mode)."
     end
     if old and (layer == old or not layer) then
         local noted, mismatch = notedLayers(sprite, readNote(old))
@@ -702,10 +747,15 @@ local function hiddenPixels(layers, covered, dir, w)
     return hidden
 end
 
--- Hides the parts layer. In an indexed sprite, it deletes the layer instead, and takes the key colours back out.
+-- Hides the parts layer. In an indexed sprite, it deletes the layer instead, and takes the key colours back out. They
+-- stay when the user has sorted them in among the sprite's own, or has drawn with one.
 local function putPartsAway(sprite, overlay)
     local paletteSize = ownPaletteSize(sprite, overlay)
-    if sprite.colorMode == ColorMode.INDEXED and paletteSize < #sprite.palettes[1] then
+    if
+        sprite.colorMode == ColorMode.INDEXED
+        and paletteSize < #sprite.palettes[1]
+        and not usesColorsPast(sprite, paletteSize, overlay)
+    then
         sprite:deleteLayer(overlay)
         local palette = Palette(sprite.palettes[1])
         palette:resize(paletteSize)

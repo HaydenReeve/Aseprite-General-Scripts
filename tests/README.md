@@ -27,7 +27,7 @@ A pass means that, in the cases these tests cover, the script's output still mat
 
 - **Menus and dialogs.** Every test runs headless, with script parameters. For Sprite Animator, the tests run the menu commands and never open the panel.
 - **Slices.** No test exports a sliced sprite.
-- **Sprites and layers.** The stand-in has no indexed or greyscale sprites, or tilemaps. It can make a layer group, but it can't open or save one. It adds frames only at the end, and a `Background` layer doesn't grow with the canvas.
+- **Sprites and layers.** The stand-in has no greyscale sprites or tilemaps, and an indexed sprite in it has one palette. It can make a layer group, but it can't open or save one. It adds frames only at the end, and a `Background` layer doesn't grow with the canvas.
 - **Blend modes.** It draws only layers in Normal mode, and raises an error for any other.
 - **Palette rebuilding.** Import PDN asks Aseprite to build a palette from the picture, and the stand-in ignores the request.
 - **Outlining and scaling.** The stand-in imitates both of these Aseprite commands.

@@ -45,6 +45,7 @@ Your drawing's pixels stay as they are, and one undo takes back a whole step.
 - The canvas grows when a swing needs room. Clear **Grow to fit the swing** to stop that.
 - The new layers go in a group named `Animation`, right above your drawing. Your own layer is empty in the new frames.
 - Your other visible layers, such as a background or a floor, repeat in every new frame. Hide a layer first to leave it out.
+- An indexed palette contains the parts' colours until you click **Animate**. They stay in it, and the coloured layer is hidden instead of deleted, if you sort or change the palette or draw on your own layer with one of them.
 - Your own tags keep their frames, and your own slices stay.
 - Layers with names such as `Head`, `Body`, `Cape`, `Arms`, `Legs`, or `Sword` become those parts, when there are two or more. The name must have the whole word, so `Swordsman` isn't a sword.
 - Half-transparent pixels become solid or clear in the new frames, which changes a soft glow slightly.
@@ -61,7 +62,7 @@ The parts are a first guess, and you have to check them.
 - **It never turns the head or torso to a new angle.** A fall tips the whole figure over stiffly, and a four-legged sprite only rocks and steps.
 - **A sprite can be up to 200 × 200 pixels**, on a canvas of up to 2048 × 2048. At that size, each step took about 15 seconds and 800 MB of memory in a test with the default frames, and more frames take longer. If pixel art was saved enlarged, [Decompress to True-Scale](../README.md#decompress-to-true-scale) shrinks it.
 - **Greyscale sprites need converting** to RGB or indexed colour first.
-- **An indexed palette needs 12 free places** out of its 256 for the parts' colours. Convert a fuller one to RGB.
+- **An indexed palette needs 12 free places** out of its 256 for the parts' colours. Convert a fuller one to RGB. Also convert a sprite that uses colour numbers past the end of its palette, or whose palette changes between frames.
 - **A `Background` layer needs converting** with **Layer > Convert To > Layer** when your sprite is on it. Then erase what's behind the sprite.
 - **Your drawing's layer needs its own name** within its group. If another layer there has the same name, rename one.
 

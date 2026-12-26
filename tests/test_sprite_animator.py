@@ -1,3 +1,4 @@
+import struct
 from itertools import combinations
 from math import dist
 
@@ -6,7 +7,7 @@ from PIL import Image
 
 GUARD = read_image(FIXTURES / "animator/guard.png")
 HEAD_COLOUR, CAPE_COLOUR = (255, 80, 80, 255), (140, 60, 220, 255)
-WEAPON_COLOUR = (255, 0, 220, 255)
+WEAPON_COLOUR, OUTLINE_COLOUR = (255, 0, 220, 255), (34, 28, 44, 255)
 
 
 def on_canvas(art, sprite):
@@ -43,6 +44,42 @@ def length(places):
 def in_red(image):
     red = Image.new("RGBA", image.size, (200, 30, 30, 255))
     return Image.composite(red, Image.new("RGBA", image.size), image.getchannel("A"))
+
+
+def make_indexed(aseprite):
+    """Gives the guard's sprite a palette of a transparent index 0, 12 colours that it doesn't use, and its own colours.
+
+    One unused colour is a clear copy of the outline's. Returns the palette's size.
+    """
+    api = aseprite.api
+    spare = [(*OUTLINE_COLOUR[:3], 0), *((i, i, i, 255) for i in range(1, 12))]
+    colours = [(0, 0, 0, 0), *spare, *sorted({pixel for pixel in GUARD.get_flattened_data() if pixel[3]})]
+    palette = api.Palette(len(colours))
+    for i, colour in enumerate(colours):
+        palette.setColor(palette, i, api.Color(*colour))
+    indexes = [colours.index(pixel) if pixel[3] else 0 for pixel in GUARD.get_flattened_data()]
+    sprite = api.app.sprite
+    sprite.colorMode, sprite.palettes = api.ColorMode.INDEXED, aseprite.lua.table(palette)
+    sprite.layers[1].cels[1].image = api.hostImage(*GUARD.size, struct.pack(f"<{len(indexes)}I", *indexes))
+    return len(colours)
+
+
+def reverse_palette(aseprite):
+    """Reverses the palette after index 0, and changes the pixels to match, as sorting it does."""
+    api = aseprite.api
+    sprite = api.app.sprite
+    old = sprite.palettes[1]
+    last = len(aseprite.sprite.palette) - 1
+    palette = api.Palette(old)
+    for i in range(1, last + 1):
+        palette.setColor(palette, i, old.getColor(old, last + 1 - i))
+    sprite.palettes = aseprite.lua.table(palette)
+    for cel in sprite.cels.values():
+        image = cel.image
+        for y in range(image.height):
+            for x in range(image.width):
+                index = image.getPixel(image, x, y)
+                image.drawPixel(image, x, y, index and last + 1 - index)
 
 
 class SpriteAnimator(ScriptTestCase):
@@ -175,6 +212,33 @@ class SpriteAnimator(ScriptTestCase):
         still, idle = aseprite.sprite.frames
         self.assertSameImage(still, idle, "The first frame of idle")
 
+    def test_an_indexed_drawing_keeps_its_look_whatever_the_user_does_to_the_palette(self):
+        def change_nothing(aseprite):
+            pass
+
+        def draw_with_a_part_colour(aseprite):
+            image, last = aseprite.api.app.sprite.layers[1].cels[1].image, len(aseprite.sprite.palette) - 1
+            image.drawPixel(image, 20, 20, last)
+
+        cases = [(change_nothing, 0), (reverse_palette, 12), (draw_with_a_part_colour, 12)]
+        for change, colours_left in cases:
+            with self.subTest(change.__name__):
+                aseprite = Extension("Sprite Animator", [Layer("Guard", [GUARD])])
+                size = make_indexed(aseprite)
+                self.run_command(aseprite, "find")
+                change(aseprite)
+                aseprite.api.app.layer.isVisible = False
+                before = aseprite.sprite.frames[0]
+
+                self.run_command(aseprite, "animate", actions={"idle": 1}, grow=False)
+
+                after, idle = aseprite.sprite.frames
+                self.assertSameImage(before, after, "The drawing")
+                self.assertSameImage(before, idle, "The first frame of idle")
+                self.assertResult(
+                    size + colours_left, len(aseprite.sprite.palette), "The palette has the wrong number of colours."
+                )
+
     def test_only_the_drawing_that_the_user_clicked_is_animated(self):
         neighbour = in_red(GUARD)
         cases = [
@@ -246,6 +310,17 @@ class SpriteAnimator(ScriptTestCase):
         def fill_the_palette(aseprite):
             aseprite.api.app.sprite.colorMode = aseprite.api.ColorMode.INDEXED
 
+        def use_a_transparent_colour_past_the_palette(aseprite):
+            aseprite.api.app.sprite.transparentColor = make_indexed(aseprite) + 4
+
+        def use_a_colour_past_the_palette(aseprite):
+            size, image = make_indexed(aseprite), aseprite.api.app.sprite.layers[1].cels[1].image
+            image.drawPixel(image, 20, 20, size + 4)
+
+        def add_a_palette(aseprite):
+            make_indexed(aseprite)
+            aseprite.api.app.sprite.palettes[2] = aseprite.api.Palette(16)
+
         def widen_the_canvas(aseprite):
             aseprite.api.app.sprite.width = 90_000
 
@@ -261,6 +336,9 @@ class SpriteAnimator(ScriptTestCase):
         def leave(aseprite):
             pass
 
+        past = (
+            "The sprite uses colour numbers past the end of its palette. Change it to RGB first (Sprite > Color Mode)."
+        )
         empty, huge = Image.new("RGBA", (16, 16)), Image.new("RGBA", (201, 9), (9, 9, 9, 255))
         cases = [
             ("an empty layer", empty, leave, "That layer is empty on this frame."),
@@ -271,6 +349,14 @@ class SpriteAnimator(ScriptTestCase):
                 GUARD,
                 fill_the_palette,
                 "The palette has no room for the parts' colours. Change the sprite to RGB first (Sprite > Color Mode).",
+            ),
+            ("a transparent colour past the palette", GUARD, use_a_transparent_colour_past_the_palette, past),
+            ("a colour past the palette", GUARD, use_a_colour_past_the_palette, past),
+            (
+                "two palettes",
+                GUARD,
+                add_a_palette,
+                "The palette changes between frames. Change the sprite to RGB first (Sprite > Color Mode).",
             ),
             (
                 "a huge canvas",

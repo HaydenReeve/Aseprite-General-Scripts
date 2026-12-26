@@ -20,8 +20,9 @@ for name in ([[NORMAL SRC MULTIPLY SCREEN OVERLAY DARKEN LIGHTEN COLOR_DODGE COL
 end
 
 function Color(red, green, blue, alpha)
-    if type(red) == "table" then return red end
-    return { r = red, g = green, b = blue, a = alpha or 255 }
+    if type(red) == "table" then return Color(red.r, red.g, red.b, red.a) end
+    alpha = alpha or 255
+    return { r = red, g = green, b = blue, a = alpha, red = red, green = green, blue = blue, alpha = alpha }
 end
 function ImageSpec(spec) return spec end
 function Point(x, y) return { x = x, y = y } end
@@ -53,7 +54,7 @@ Selection = constructor(function(box)
     return selection
 end)
 
--- Images: `pixels[y * width + x]` is one packed RGBA pixel, and nil means transparent.
+-- Images: `buffer[y * width + x]` is one packed RGBA pixel, or a palette index in an indexed sprite. Nil means 0.
 
 local ImageMethods = {}
 local imageMeta = { __index = ImageMethods }
@@ -131,16 +132,24 @@ local function blend(below, above, opacity)
     return result
 end
 
-function ImageMethods:drawSprite(sprite, frame)
-    for _, layer in ipairs(sprite.layers) do
-        if layer.isGroup and layer.isVisible then self:drawSprite(layer, frame) end
+-- Returns the colour that Aseprite shows for a sprite's stored pixel. An index past the palette's end is clear.
+local function shown(sprite, pixel)
+    if sprite.colorMode ~= ColorMode.INDEXED then return pixel end
+    local color = pixel ~= sprite.transparentColor and sprite.palettes[1]:getColor(pixel)
+    return color and pixelColor.rgba(color.r, color.g, color.b, color.a) or 0
+end
+
+function ImageMethods:drawSprite(sprite, frame, group)
+    for _, layer in ipairs((group or sprite).layers) do
+        if layer.isGroup and layer.isVisible then self:drawSprite(sprite, frame, layer) end
         local cel = layer.isImage and layer.isVisible and layer:cel(frame)
         if cel then
             assert(layer.blendMode == BlendMode.NORMAL, "The stand-in draws only layers in Normal mode.")
             for y = 0, cel.image.height - 1 do
                 for x = 0, cel.image.width - 1 do
                     local toX, toY = x + cel.position.x, y + cel.position.y
-                    self:drawPixel(toX, toY, blend(self:getPixel(toX, toY), cel.image:getPixel(x, y), layer.opacity))
+                    local pixel = shown(sprite, cel.image:getPixel(x, y))
+                    self:drawPixel(toX, toY, blend(self:getPixel(toX, toY), pixel, layer.opacity))
                 end
             end
         end
@@ -191,11 +200,22 @@ function LayerMethods:cel(frame)
     end
 end
 
--- Every colour starts black, so a colour that a script never sets is wrong instead of missing.
-Palette = constructor(function(size)
-    local colors = {}
-    for i = 0, size - 1 do colors[i] = Color { r = 0, g = 0, b = 0, a = 255 } end
-    local palette = { colors = colors, setColor = function(_, index, color) colors[index] = color end }
+-- `Palette(size)`, or `Palette(palette)` for a copy. Every colour starts black, so a colour that a script never sets is
+-- wrong instead of missing.
+Palette = constructor(function(source)
+    local colors, size = {}, 0
+    local palette = { colors = colors }
+    function palette:resize(new)
+        for i = size, new - 1 do colors[i] = Color(0, 0, 0) end
+        for i = new, size - 1 do colors[i] = nil end
+        size = new
+    end
+    function palette:getColor(index) return colors[index] end
+    function palette:setColor(index, color) colors[index] = color end
+    palette:resize(type(source) == "number" and source or #source)
+    if type(source) ~= "number" then
+        for i = 0, size - 1 do colors[i] = source:getColor(i) end
+    end
     return setmetatable(palette, { __len = function() return size end })
 end)
 
@@ -208,6 +228,17 @@ function spriteMeta.__index(sprite, key)
         for _, layer in ipairs(sprite.layers) do
             if layer.isBackground then return layer end
         end
+    end
+    if key == "cels" then
+        local cels = {}
+        local function collect(layers)
+            for _, layer in ipairs(layers) do
+                table.move(layer.cels, 1, #layer.cels, #cels + 1, cels)
+                collect(layer.layers or {})
+            end
+        end
+        collect(sprite.layers)
+        return cels
     end
     return SpriteMethods[key]
 end
@@ -274,7 +305,9 @@ end
 
 -- A cel that is already there gives way to the new one.
 function SpriteMethods:newCel(layer, frame, image, position)
-    local cel = { frameNumber = frame, image = image:clone(), position = position, opacity = 255, zIndex = 0 }
+    local cel = {
+        layer = layer, frameNumber = frame, image = image:clone(), position = position, opacity = 255, zIndex = 0,
+    }
     for i, old in ipairs(layer.cels) do
         if old.frameNumber == frame then table.remove(layer.cels, i) end
     end
@@ -307,7 +340,7 @@ SpriteMethods.close = noOp
 
 local function newSprite(width, height)
     return setmetatable({
-        width = width, height = height, colorMode = ColorMode.RGB, filename = "",
+        width = width, height = height, colorMode = ColorMode.RGB, transparentColor = 0, filename = "", tilesets = {},
         frames = { { frameNumber = 1 } }, layers = {}, slices = {}, tags = {}, palettes = { Palette(256) },
     }, spriteMeta)
 end
