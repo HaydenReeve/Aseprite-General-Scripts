@@ -19,7 +19,11 @@ for name in ([[NORMAL SRC MULTIPLY SCREEN OVERLAY DARKEN LIGHTEN COLOR_DODGE COL
     BlendMode[name] = name
 end
 
-function Color(channels) return channels end
+function Color(red, green, blue, alpha)
+    if type(red) == "table" then return red end
+    return { r = red, g = green, b = blue, a = alpha or 255 }
+end
+function ImageSpec(spec) return spec end
 function Point(x, y) return { x = x, y = y } end
 function Rectangle(x, y, width, height) return { x = x, y = y, width = width, height = height } end
 function Selection() return {} end
@@ -62,6 +66,10 @@ function ImageMethods:clone()
     return Image(self, Rectangle(0, 0, self.width, self.height))
 end
 
+function ImageMethods:clear(pixel)
+    for i = 0, self.width * self.height - 1 do self.buffer[i] = pixel end
+end
+
 function ImageMethods:pixels()
     local index, last = -1, self.width * self.height - 1
     local pixel = setmetatable({}, { __call = function(_, new)
@@ -69,6 +77,7 @@ function ImageMethods:pixels()
     end })
     return function()
         index = index + 1
+        pixel.x, pixel.y = index % self.width, index // self.width
         if index <= last then return pixel end
     end
 end
@@ -108,7 +117,8 @@ end
 
 function ImageMethods:drawSprite(sprite, frame)
     for _, layer in ipairs(sprite.layers) do
-        local cel = layer.isVisible and layer:cel(frame)
+        if layer.isGroup and layer.isVisible then self:drawSprite(layer, frame) end
+        local cel = layer.isImage and layer.isVisible and layer:cel(frame)
         if cel then
             assert(layer.blendMode == BlendMode.NORMAL, "The stand-in draws only layers in Normal mode.")
             for y = 0, cel.image.height - 1 do
@@ -124,8 +134,37 @@ end
 -- Sprites
 
 local LayerMethods = {}
+local layerMeta = {}
 
+-- The sprite or the group that each layer is in.
+local holders = setmetatable({}, { __mode = "k" })
+
+function layerMeta.__index(layer, key)
+    if key == "parent" then return holders[layer] end
+    return LayerMethods[key]
+end
+
+local function place(layer, holder, index)
+    for i, sibling in ipairs(holders[layer].layers) do
+        if sibling == layer then table.remove(holders[layer].layers, i) end
+    end
+    holders[layer] = holder
+    table.insert(holder.layers, index or #holder.layers + 1, layer)
+end
+
+function layerMeta.__newindex(layer, key, value)
+    if key == "parent" then
+        place(layer, value)
+    elseif key == "stackIndex" then
+        place(layer, holders[layer], value)
+    else
+        rawset(layer, key, value)
+    end
+end
+
+-- The frame is a number, or one of the sprite's frames.
 function LayerMethods:cel(frame)
+    frame = type(frame) == "table" and frame.frameNumber or frame
     for _, cel in ipairs(self.cels) do
         if cel.frameNumber == frame then return cel end
     end
@@ -135,7 +174,8 @@ end
 Palette = constructor(function(size)
     local colors = {}
     for i = 0, size - 1 do colors[i] = Color { r = 0, g = 0, b = 0, a = 255 } end
-    return { colors = colors, setColor = function(_, index, color) colors[index] = color end }
+    local palette = { colors = colors, setColor = function(_, index, color) colors[index] = color end }
+    return setmetatable(palette, { __len = function() return size end })
 end)
 
 local SpriteMethods = {}
@@ -155,9 +195,34 @@ function SpriteMethods:newLayer()
     local layer = setmetatable({
         name = "Layer " .. #self.layers + 1, cels = {}, data = "", opacity = 255, blendMode = BlendMode.NORMAL,
         isImage = true, isVisible = true, isEditable = true,
-    }, { __index = LayerMethods })
+    }, layerMeta)
+    holders[layer] = self
     table.insert(self.layers, layer)
     return layer
+end
+
+function SpriteMethods:newGroup()
+    local group = self:newLayer()
+    group.isImage, group.isGroup, group.layers = false, true, {}
+    return group
+end
+
+function SpriteMethods:newTag(from, to)
+    local tag = { fromFrame = self.frames[from], toFrame = self.frames[to] }
+    table.insert(self.tags, tag)
+    return tag
+end
+
+function SpriteMethods:newSlice(bounds)
+    local slice = { bounds = bounds, data = "" }
+    table.insert(self.slices, slice)
+    return slice
+end
+
+function SpriteMethods:deleteSlice(slice)
+    for i, candidate in ipairs(self.slices) do
+        if candidate == slice then return table.remove(self.slices, i) end
+    end
 end
 
 function SpriteMethods:deleteLayer(layer)
@@ -176,7 +241,9 @@ function SpriteMethods:newCel(layer, frame, image, position)
     return cel
 end
 
-function SpriteMethods:crop(bounds)
+-- `crop(bounds)`, or `crop(x, y, width, height)`.
+function SpriteMethods:crop(bounds, ...)
+    if type(bounds) == "number" then bounds = Rectangle(bounds, ...) end
     self.width, self.height = bounds.width, bounds.height
     for _, layer in ipairs(self.layers) do
         for _, cel in ipairs(layer.cels) do
@@ -196,7 +263,7 @@ SpriteMethods.close = noOp
 local function newSprite(width, height)
     return setmetatable({
         width = width, height = height, colorMode = ColorMode.RGB, filename = "",
-        frames = { { frameNumber = 1 } }, layers = {}, slices = {}, palettes = { Palette(256) },
+        frames = { { frameNumber = 1 } }, layers = {}, slices = {}, tags = {}, palettes = { Palette(256) },
     }, spriteMeta)
 end
 
@@ -263,6 +330,7 @@ app = {
     pixelColor = pixelColor,
     refresh = noOp,
     transaction = function(_, change) change() end,
+    alert = function(message) hostAlert(message) end,
     command = {
         BackgroundFromLayer = function() app.activeLayer.isBackground = true end,
         ColorQuantization = noOp,
@@ -276,6 +344,29 @@ app = {
         joinPath = function(folder, name) return folder .. "/" .. name end,
     },
 }
+
+-- `app.sprite` is another name for `app.activeSprite`. A script sets `app.frame` to a number and reads back a frame.
+local activeFrame = 1
+setmetatable(app, {
+    __index = function(_, key)
+        if key == "sprite" then return app.activeSprite end
+        if key == "frame" and app.activeSprite then return app.activeSprite.frames[activeFrame] end
+    end,
+    __newindex = function(_, key, value)
+        if key == "frame" then activeFrame = value else rawset(app, key, value) end
+    end,
+})
+
+-- Starts an extension from its folder, as Aseprite does. Returns its menu commands by their ids.
+function hostExtension(folder, main)
+    local commands = {}
+    package.path = folder .. "/?.lua"
+    load(main, "=main.lua")()
+    init { path = folder, preferences = {}, newMenuGroup = noOp, newCommand = function(_, command)
+        commands[command.id] = command.onclick
+    end }
+    return commands
+end
 
 -- Whole images cross to and from Python as RGBA bytes.
 
