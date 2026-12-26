@@ -1,0 +1,8 @@
+{
+  "name": "sprite-animator",
+  "displayName": "Sprite Animator",
+  "description": "Turns one still pixel-art sprite into editable idle, walk, attack, hit, and fall frames, in the sprite's own colours.",
+  "version": "0.1.0",
+  "categories": ["Scripts"],
+  "contributes": { "scripts": [{ "path": "./main.lua" }] }
+}

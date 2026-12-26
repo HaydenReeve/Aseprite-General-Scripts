@@ -49,6 +49,21 @@ class Sprite:
             canvas.paste(self._image(cel.image), (cel.position.x, cel.position.y))
         return canvas
 
+    def _flatten(self, layers, group=""):
+        for layer in layers.values():
+            if layer.isGroup:
+                yield from self._flatten(layer.layers, f"{layer.name}/")
+            else:
+                yield group + layer.name, layer
+
+    @property
+    def tags(self):
+        """The frame numbers that each tag covers."""
+        return {
+            tag.name: range(tag.fromFrame.frameNumber, tag.toFrame.frameNumber + 1)
+            for tag in self._sprite.tags.values()
+        }
+
     @property
     def frames(self):
         """Each frame as a user sees it, with the visible layers drawn together."""
@@ -56,9 +71,10 @@ class Sprite:
 
     @property
     def layers(self):
+        """Every image layer, bottom to top. A layer in a group is named `Group/Layer`."""
         return [
             Layer(
-                layer.name,
+                name,
                 [self._layer_frame(layer, n) for n in self._numbers],
                 layer.isVisible,
                 layer.opacity,
@@ -66,7 +82,7 @@ class Sprite:
                 layer.blendMode,
                 layer.data,
             )
-            for layer in self._sprite.layers.values()
+            for name, layer in self._flatten(self._sprite.layers)
         ]
 
 
@@ -75,10 +91,11 @@ class Run:
     open: Sprite = None
     saved: dict = field(default_factory=dict)
     printed: str = ""
+    alerts: list = field(default_factory=list)
 
 
-def run_script(script, layers=None, filename="art/Token.aseprite", **params):
-    """Runs a script as `aseprite -b <filename> --script-param <params> --script <script>` does."""
+def _open_aseprite(layers, filename):
+    """Starts the stand-in with a sprite open, and records what a script does in it."""
     lua = LuaRuntime(encoding="latin-1", unpack_returned_tuples=True)
     api, run = lua.globals(), Run()
 
@@ -88,7 +105,7 @@ def run_script(script, layers=None, filename="art/Token.aseprite", **params):
     def show(*values):
         run.printed += " ".join(map(str, values)) + "\n"
 
-    api.hostSave, api.print = save, show
+    api.hostSave, api.print, api.hostAlert = save, show, run.alerts.append
     lua.execute((TESTS / "aseprite.lua").read_bytes())
     if layers:
         first = layers[0].images[0]
@@ -108,13 +125,40 @@ def run_script(script, layers=None, filename="art/Token.aseprite", **params):
             for number, image in enumerate(layer.images, 1):
                 pixels = api.hostImage(image.width, image.height, image.tobytes())
                 sprite.newCel(sprite, new, number, pixels, api.Point(0, 0))
-        api.app.activeSprite = sprite
+        api.app.activeSprite, api.app.layer = sprite, new
+    return lua, run
+
+
+def run_script(script, layers=None, filename="art/Token.aseprite", **params):
+    """Runs a script as `aseprite -b <filename> --script-param <params> --script <script>` does."""
+    lua, run = _open_aseprite(layers, filename)
+    api = lua.globals()
     for key, value in params.items():
         api.app.params[key] = str(value)
     lua.execute((ROOT / script).read_bytes(), name=f"={Path(script).name}")
     if api.app.activeSprite:
         run.open = Sprite(lua, api.app.activeSprite)
     return run
+
+
+class Extension:
+    """An extension running in Aseprite with a sprite open, on the sprite's top layer."""
+
+    def __init__(self, folder, layers, filename="art/Token.aseprite"):
+        self.lua, self._run = _open_aseprite(layers, filename)
+        self.api = self.lua.globals()
+        folder = ROOT / folder
+        self._commands = self.api.hostExtension(str(folder).encode(), (folder / "main.lua").read_bytes())
+
+    @property
+    def sprite(self):
+        return Sprite(self.lua, self.api.app.activeSprite)
+
+    def click(self, command):
+        """Chooses a menu command, and returns the message that it shows, if any."""
+        shown = len(self._run.alerts)
+        self._commands[command]()
+        return "\n".join(self._run.alerts[shown:])
 
 
 def read_image(path):

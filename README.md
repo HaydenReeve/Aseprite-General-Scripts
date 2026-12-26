@@ -1,16 +1,16 @@
 # Aseprite General Scripts
 
-Lua scripts for Aseprite that snap upscaled pixel art back to its true grid, rebuild its palette as hue-shifted ramps, import Paint.NET files, and export tokens for FoundryVTT.
+Lua scripts for Aseprite that snap upscaled pixel art back to its true grid, rebuild its palette as hue-shifted ramps, import Paint.NET files, and export tokens for FoundryVTT. An extension also animates a still sprite.
 
 ![Illustration of a slime sprite snapped from an uneven upscale to true scale, recoloured with hue-shifted ramps, and exported with a white outline](assets/readme/hero.svg)
 
-Each script is one self-contained `.lua` file. Run it from the **File > Scripts** menu in Aseprite, or headless with `aseprite -b`.
+All but one of the scripts are single `.lua` files. Run these from the **File > Scripts** menu in Aseprite, or headless with `aseprite -b`. [Sprite Animator](#sprite-animator) is an extension with its own panel.
 
 The scripts serve a workflow that turns pixel art into tokens for tabletop campaigns in FoundryVTT, and they work on any pixel art.
 
 ## Install
 
-You can install one script without the others.
+You can install one script without the others. Sprite Animator [installs as an extension](Sprite%20Animator/README.md#install) instead.
 
 1. Clone the repository, or download the script's `.lua` file, then copy or symlink that file into Aseprite's scripts folder.
    - Windows: `%APPDATA%\Aseprite\scripts`
@@ -108,6 +108,18 @@ aseprite -b --script-param file="art.pdn" --script "Import PDN to Aseprite/Impor
 | `file` | The `.pdn` file to import. Headless runs need it. |
 | `name` | The sprite's name and the `.aseprite` file's name. Defaults to the `.pdn` file's name. |
 | `save` | `true` writes the `.aseprite` file at once. Defaults to `true`. |
+
+## Sprite Animator
+
+Turns one still sprite into tagged idle, walk, attack, hit, and fall frames, in the sprite's own colours, with each body part on its own layer.
+
+![A pixel-art guard with a sword, first still, and then in five small panels that play an idle, a walk, a sword swing, a flinch, and a fall](assets/readme/sprite-animator.gif)
+
+From **Sprite > Sprite Animator > Open panel**, pick the weapon and click **Find parts**. The extension covers your sprite with one colour for each part. Paint over any part that it got wrong, then click **Animate**. Your drawing's pixels stay as they are.
+
+The parts are a first guess. On 15 sprites of people that played no part in building it, 9 needed a small repaint or none, and the other 6 needed a larger one. One reviewer judged that by eye. Sprite Animator doesn't support wings, riders, snakes, or sprites over 200 × 200 pixels.
+
+It has never run on Windows or macOS. Its [README](Sprite%20Animator/README.md) covers the install, each step, and the limits.
 
 ## Gists
 

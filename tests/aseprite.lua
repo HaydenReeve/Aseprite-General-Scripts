@@ -19,10 +19,14 @@ for name in ([[NORMAL SRC MULTIPLY SCREEN OVERLAY DARKEN LIGHTEN COLOR_DODGE COL
     BlendMode[name] = name
 end
 
-function Color(channels) return channels end
+function Color(red, green, blue, alpha)
+    if type(red) == "table" then return Color(red.r, red.g, red.b, red.a) end
+    alpha = alpha or 255
+    return { r = red, g = green, b = blue, a = alpha, red = red, green = green, blue = blue, alpha = alpha }
+end
+function ImageSpec(spec) return spec end
 function Point(x, y) return { x = x, y = y } end
 function Rectangle(x, y, width, height) return { x = x, y = y, width = width, height = height } end
-function Selection() return {} end
 function Dialog() error("The stand-in runs headless, so it has no dialogs.") end
 
 local pixelColor = {
@@ -33,7 +37,24 @@ local pixelColor = {
     rgbaA = function(pixel) return pixel >> 24 & 255 end,
 }
 
--- Images: `pixels[y * width + x]` is one packed RGBA pixel, and nil means transparent.
+-- `Selection()` is empty, and `Selection(rectangle)` has one box, or `selection:add(rectangle)` adds one.
+Selection = constructor(function(box)
+    local places, selection = {}, { isEmpty = true, bounds = Rectangle(0, 0, 0, 0) }
+    local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+    function selection:add(added)
+        for y = added.y, added.y + added.height - 1 do
+            for x = added.x, added.x + added.width - 1 do places[x .. "," .. y] = true end
+        end
+        left, top = math.min(left, added.x), math.min(top, added.y)
+        right, bottom = math.max(right, added.x + added.width), math.max(bottom, added.y + added.height)
+        self.isEmpty, self.bounds = false, Rectangle(left, top, right - left, bottom - top)
+    end
+    function selection:contains(point) return places[point.x .. "," .. point.y] ~= nil end
+    if box then selection:add(box) end
+    return selection
+end)
+
+-- Images: `buffer[y * width + x]` is one packed RGBA pixel, or a palette index in an indexed sprite. Nil means 0.
 
 local ImageMethods = {}
 local imageMeta = { __index = ImageMethods }
@@ -62,6 +83,10 @@ function ImageMethods:clone()
     return Image(self, Rectangle(0, 0, self.width, self.height))
 end
 
+function ImageMethods:clear(pixel)
+    for i = 0, self.width * self.height - 1 do self.buffer[i] = pixel end
+end
+
 function ImageMethods:pixels()
     local index, last = -1, self.width * self.height - 1
     local pixel = setmetatable({}, { __call = function(_, new)
@@ -69,6 +94,7 @@ function ImageMethods:pixels()
     end })
     return function()
         index = index + 1
+        pixel.x, pixel.y = index % self.width, index // self.width
         if index <= last then return pixel end
     end
 end
@@ -106,15 +132,24 @@ local function blend(below, above, opacity)
     return result
 end
 
-function ImageMethods:drawSprite(sprite, frame)
-    for _, layer in ipairs(sprite.layers) do
-        local cel = layer.isVisible and layer:cel(frame)
+-- Returns the colour that Aseprite shows for a sprite's stored pixel. An index past the palette's end is clear.
+local function shown(sprite, pixel)
+    if sprite.colorMode ~= ColorMode.INDEXED then return pixel end
+    local color = pixel ~= sprite.transparentColor and sprite.palettes[1]:getColor(pixel)
+    return color and pixelColor.rgba(color.r, color.g, color.b, color.a) or 0
+end
+
+function ImageMethods:drawSprite(sprite, frame, group)
+    for _, layer in ipairs((group or sprite).layers) do
+        if layer.isGroup and layer.isVisible then self:drawSprite(sprite, frame, layer) end
+        local cel = layer.isImage and layer.isVisible and layer:cel(frame)
         if cel then
             assert(layer.blendMode == BlendMode.NORMAL, "The stand-in draws only layers in Normal mode.")
             for y = 0, cel.image.height - 1 do
                 for x = 0, cel.image.width - 1 do
                     local toX, toY = x + cel.position.x, y + cel.position.y
-                    self:drawPixel(toX, toY, blend(self:getPixel(toX, toY), cel.image:getPixel(x, y), layer.opacity))
+                    local pixel = shown(sprite, cel.image:getPixel(x, y))
+                    self:drawPixel(toX, toY, blend(self:getPixel(toX, toY), pixel, layer.opacity))
                 end
             end
         end
@@ -124,18 +159,64 @@ end
 -- Sprites
 
 local LayerMethods = {}
+local layerMeta = {}
 
+-- The sprite or the group that each layer is in.
+local holders = setmetatable({}, { __mode = "k" })
+
+function layerMeta.__index(layer, key)
+    if key == "parent" then return holders[layer] end
+    if key == "stackIndex" then
+        for i, sibling in ipairs(holders[layer].layers) do
+            if sibling == layer then return i end
+        end
+    end
+    return LayerMethods[key]
+end
+
+local function place(layer, holder, index)
+    for i, sibling in ipairs(holders[layer].layers) do
+        if sibling == layer then table.remove(holders[layer].layers, i) end
+    end
+    holders[layer] = holder
+    table.insert(holder.layers, index or #holder.layers + 1, layer)
+end
+
+function layerMeta.__newindex(layer, key, value)
+    if key == "parent" then
+        place(layer, value)
+    elseif key == "stackIndex" then
+        place(layer, holders[layer], value)
+    else
+        rawset(layer, key, value)
+    end
+end
+
+-- The frame is a number, or one of the sprite's frames.
 function LayerMethods:cel(frame)
+    frame = type(frame) == "table" and frame.frameNumber or frame
     for _, cel in ipairs(self.cels) do
         if cel.frameNumber == frame then return cel end
     end
 end
 
--- Every colour starts black, so a colour that a script never sets is wrong instead of missing.
-Palette = constructor(function(size)
-    local colors = {}
-    for i = 0, size - 1 do colors[i] = Color { r = 0, g = 0, b = 0, a = 255 } end
-    return { colors = colors, setColor = function(_, index, color) colors[index] = color end }
+-- `Palette(size)`, or `Palette(palette)` for a copy. Every colour starts black, so a colour that a script never sets is
+-- wrong instead of missing.
+Palette = constructor(function(source)
+    local colors, size = {}, 0
+    local palette = { colors = colors }
+    function palette:resize(new)
+        for i = size, new - 1 do colors[i] = Color(0, 0, 0) end
+        for i = new, size - 1 do colors[i] = nil end
+        size = new
+    end
+    function palette:getColor(index) return colors[index] end
+    function palette:setColor(index, color) colors[index] = color end
+    palette:resize(type(source) == "number" and source or #source)
+    if type(source) ~= "number" then
+        for i = 0, size - 1 do colors[i] = source:getColor(i) end
+    end
+    return setmetatable(palette, { __len = function() return size end })
 end)
 
 local SpriteMethods = {}
@@ -148,6 +229,17 @@ function spriteMeta.__index(sprite, key)
             if layer.isBackground then return layer end
         end
     end
+    if key == "cels" then
+        local cels = {}
+        local function collect(layers)
+            for _, layer in ipairs(layers) do
+                table.move(layer.cels, 1, #layer.cels, #cels + 1, cels)
+                collect(layer.layers or {})
+            end
+        end
+        collect(sprite.layers)
+        return cels
+    end
     return SpriteMethods[key]
 end
 
@@ -155,9 +247,38 @@ function SpriteMethods:newLayer()
     local layer = setmetatable({
         name = "Layer " .. #self.layers + 1, cels = {}, data = "", opacity = 255, blendMode = BlendMode.NORMAL,
         isImage = true, isVisible = true, isEditable = true,
-    }, { __index = LayerMethods })
+    }, layerMeta)
+    holders[layer] = self
     table.insert(self.layers, layer)
     return layer
+end
+
+function SpriteMethods:newGroup()
+    local group = self:newLayer()
+    group.isImage, group.isGroup, group.layers = false, true, {}
+    return group
+end
+
+-- A script sets a tag's end to a number, and reads back a frame.
+function SpriteMethods:newTag(from, to)
+    local ends = { fromFrame = self.frames[from], toFrame = self.frames[to] }
+    local tag = setmetatable({}, { __index = ends, __newindex = function(tag, key, value)
+        if ends[key] then ends[key] = self.frames[value] else rawset(tag, key, value) end
+    end })
+    table.insert(self.tags, tag)
+    return tag
+end
+
+function SpriteMethods:newSlice(bounds)
+    local slice = { bounds = bounds, data = "" }
+    table.insert(self.slices, slice)
+    return slice
+end
+
+function SpriteMethods:deleteSlice(slice)
+    for i, candidate in ipairs(self.slices) do
+        if candidate == slice then return table.remove(self.slices, i) end
+    end
 end
 
 function SpriteMethods:deleteLayer(layer)
@@ -166,23 +287,47 @@ function SpriteMethods:deleteLayer(layer)
     end
 end
 
-function SpriteMethods:newEmptyFrame()
-    table.insert(self.frames, { frameNumber = #self.frames + 1 })
+-- Adds a frame at the end. As in Aseprite, a tag that ends on the last frame stretches over the new one, and a Background
+-- layer is solid there.
+function SpriteMethods:newEmptyFrame(number)
+    local last = #self.frames
+    assert(number == nil or number == last + 1, "The stand-in adds frames only at the end.")
+    table.insert(self.frames, { frameNumber = last + 1 })
+    for _, tag in ipairs(self.tags) do
+        if tag.toFrame.frameNumber == last then tag.toFrame = last + 1 end
+    end
+    if self.backgroundLayer then
+        local solid = newImage(self.width, self.height)
+        solid:clear(pixelColor.rgba(0, 0, 0))
+        self:newCel(self.backgroundLayer, last + 1, solid, Point(0, 0))
+    end
 end
 
+-- A cel that is already there gives way to the new one.
 function SpriteMethods:newCel(layer, frame, image, position)
-    local cel = { frameNumber = frame, image = image:clone(), position = position }
+    local cel = {
+        layer = layer, frameNumber = frame, image = image:clone(), position = position, opacity = 255, zIndex = 0,
+    }
+    for i, old in ipairs(layer.cels) do
+        if old.frameNumber == frame then table.remove(layer.cels, i) end
+    end
     table.insert(layer.cels, cel)
     return cel
 end
 
-function SpriteMethods:crop(bounds)
+-- `crop(bounds)`, or `crop(x, y, width, height)`.
+function SpriteMethods:crop(bounds, ...)
+    if type(bounds) == "number" then bounds = Rectangle(bounds, ...) end
     self.width, self.height = bounds.width, bounds.height
-    for _, layer in ipairs(self.layers) do
-        for _, cel in ipairs(layer.cels) do
-            cel.position = Point(cel.position.x - bounds.x, cel.position.y - bounds.y)
+    local function move(layers)
+        for _, layer in ipairs(layers) do
+            for _, cel in ipairs(layer.cels) do
+                cel.position = Point(cel.position.x - bounds.x, cel.position.y - bounds.y)
+            end
+            move(layer.layers or {})
         end
     end
+    move(self.layers)
 end
 
 function SpriteMethods:setPalette(palette) self.palettes = { palette } end
@@ -195,8 +340,8 @@ SpriteMethods.close = noOp
 
 local function newSprite(width, height)
     return setmetatable({
-        width = width, height = height, colorMode = ColorMode.RGB, filename = "",
-        frames = { { frameNumber = 1 } }, layers = {}, slices = {}, palettes = { Palette(256) },
+        width = width, height = height, colorMode = ColorMode.RGB, transparentColor = 0, filename = "", tilesets = {},
+        frames = { { frameNumber = 1 } }, layers = {}, slices = {}, tags = {}, palettes = { Palette(256) },
     }, spriteMeta)
 end
 
@@ -263,6 +408,7 @@ app = {
     pixelColor = pixelColor,
     refresh = noOp,
     transaction = function(_, change) change() end,
+    alert = function(message) hostAlert(message) end,
     command = {
         BackgroundFromLayer = function() app.activeLayer.isBackground = true end,
         ColorQuantization = noOp,
@@ -276,6 +422,29 @@ app = {
         joinPath = function(folder, name) return folder .. "/" .. name end,
     },
 }
+
+-- `app.sprite` is another name for `app.activeSprite`. A script sets `app.frame` to a number and reads back a frame.
+local activeFrame = 1
+setmetatable(app, {
+    __index = function(_, key)
+        if key == "sprite" then return app.activeSprite end
+        if key == "frame" and app.activeSprite then return app.activeSprite.frames[activeFrame] end
+    end,
+    __newindex = function(_, key, value)
+        if key == "frame" then activeFrame = value else rawset(app, key, value) end
+    end,
+})
+
+-- Starts an extension from its folder, as Aseprite does. Returns its menu commands by their ids.
+function hostExtension(folder, main)
+    local commands = {}
+    package.path = folder .. "/?.lua"
+    load(main, "=main.lua")()
+    init { path = folder, preferences = {}, newMenuGroup = noOp, newCommand = function(_, command)
+        commands[command.id] = command.onclick
+    end }
+    return commands
+end
 
 -- Whole images cross to and from Python as RGBA bytes.
 
