@@ -114,4 +114,6 @@ These projects take related approaches to the same problem.
 
 ## Licence
 
-MIT
+This script uses the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). See [LICENSE](../LICENSE).
+
+The code ported from SpriteFusion PixelSnapper keeps its MIT notice, which is at the top of the script.

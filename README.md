@@ -154,5 +154,11 @@ The repository's leak guard blocks commits and pushes that hold personal or mach
 
 Two of the scripts reuse other people's work.
 
-- Decompress to True-Scale builds on a Lua port of [SpriteFusion PixelSnapper](https://github.com/Hugo-Dz/spritefusion-pixel-snapper).
+- Decompress to True-Scale builds on a Lua port of [SpriteFusion PixelSnapper](https://github.com/Hugo-Dz/spritefusion-pixel-snapper) by Hugo Duprez, under the MIT licence.
 - Import PDN to Aseprite adapts its parser from pypdn by Addison Elliott and its decompression from lua-compress-deflatelua by David Manura, both under the MIT licence.
+
+## Licence
+
+This repository uses the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). See [LICENSE](LICENSE).
+
+Code taken from the projects under Credits keeps its MIT notice. Passages that research notes quote from other projects keep their own terms.
